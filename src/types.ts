@@ -29,6 +29,7 @@ export interface SpellSlotDef {
   cooldownMs: number;
   color: string;
   colorHex: number;
+  icon: string;
   desc: string;
 }
 
@@ -37,6 +38,7 @@ export interface SpellCooldownState {
   name: string;
   mpCost: number;
   color: string;
+  icon: string;
   remainingMs: number;
   maxMs: number;
 }
@@ -77,7 +79,7 @@ export interface ShopOffer {
   kind: "hp_potion" | "mp_potion" | "mystery_gear";
 }
 
-export type HudModalMode = "none" | "inventory" | "shop";
+export type HudModalMode = "none" | "inventory" | "shop" | "menu";
 
 export interface PlayerStats {
   hp: number;
@@ -171,6 +173,7 @@ export interface HudSnapshot {
   heroClass: HeroClassId;
   floor: number;
   actName: string;
+  floorCleared: boolean;
   stats: PlayerStats;
   cooldowns: SkillCooldowns;
   spells: SpellCooldownState[];
@@ -189,10 +192,12 @@ export interface HudSnapshot {
 
 export const GAME_EVENTS = {
   HUD_UPDATE: "game:hud-update",
+  HUD_VISIBILITY: "game:hud-visibility",
   EQUIP_ITEM: "game:equip-item",
   SELL_ITEM: "game:sell-item",
   BUY_OFFER: "game:buy-offer",
   OPEN_INVENTORY: "game:open-inventory",
+  OPEN_MENU: "game:open-menu",
   CLOSE_MODAL: "game:close-modal",
   TOGGLE_MUTE: "game:toggle-mute",
   TOUCH_MOVE: "game:touch-move",

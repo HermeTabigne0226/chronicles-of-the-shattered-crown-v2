@@ -9,6 +9,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 7000,
       color: "#facc15",
       colorHex: 0xfacc15,
+      icon: "assets/icons/iron_bastion.jpg",
       desc: "Gain +10 DEF for 6s and emit a golden ward pulse.",
     },
     {
@@ -18,6 +19,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 5500,
       color: "#fb923c",
       colorHex: 0xfb923c,
+      icon: "assets/icons/valiant_charge.png",
       desc: "Lunge forward and cleave nearby foes for 155% ATK.",
     },
     {
@@ -27,6 +29,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 9000,
       color: "#4ade80",
       colorHex: 0x4ade80,
+      icon: "assets/icons/sovereign_grace.png",
       desc: "Restore 30% max HP and cleanse into a radiant aura.",
     },
     {
@@ -36,6 +39,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 7500,
       color: "#fde047",
       colorHex: 0xfde047,
+      icon: "assets/icons/sacred_tempest.jpg",
       desc: "Unleash a sweeping golden tempest for 185% ATK.",
     },
   ],
@@ -47,6 +51,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 4000,
       color: "#60a5fa",
       colorHex: 0x60a5fa,
+      icon: "assets/icons/arcane_beam.jpg",
       desc: "Fire a piercing lance of astral energy for 145% ATK.",
     },
     {
@@ -56,6 +61,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 5500,
       color: "#38bdf8",
       colorHex: 0x38bdf8,
+      icon: "assets/icons/chain_lightning.png",
       desc: "Arc lightning across up to 4 nearby enemies for 130% ATK.",
     },
     {
@@ -65,6 +71,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 9500,
       color: "#818cf8",
       colorHex: 0x818cf8,
+      icon: "assets/icons/mana_shield.png",
       desc: "Conjure a barrier absorbing up to 45% of max HP.",
     },
     {
@@ -74,6 +81,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 8000,
       color: "#f97316",
       colorHex: 0xf97316,
+      icon: "assets/icons/meteor_strike.png",
       desc: "Call down a molten meteor dealing 200% ATK in a wide blast.",
     },
   ],
@@ -85,6 +93,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 4200,
       color: "#4ade80",
       colorHex: 0x4ade80,
+      icon: "assets/icons/arrow_volley.jpg",
       desc: "Loose a 5-arrow emerald fan volley across the room.",
     },
     {
@@ -94,6 +103,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 5000,
       color: "#34d399",
       colorHex: 0x34d399,
+      icon: "assets/icons/piercing_shot.jpg",
       desc: "Fire a high-velocity piercing arrow for 170% ATK.",
     },
     {
@@ -103,6 +113,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 9000,
       color: "#a3e635",
       colorHex: 0xa3e635,
+      icon: "assets/icons/battle_rally.jpg",
       desc: "Gain +25% ATK and +30% Move Speed for 6s.",
     },
     {
@@ -112,6 +123,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 7500,
       color: "#22c55e",
       colorHex: 0x22c55e,
+      icon: "assets/icons/siege_barrage.jpg",
       desc: "Launch two rapid waves of 6 emerald arrows.",
     },
   ],
@@ -123,6 +135,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 4000,
       color: "#f87171",
       colorHex: 0xf87171,
+      icon: "assets/icons/sanguine_reap.png",
       desc: "Wide scythe cleave dealing 150% ATK and leeching 8% HP.",
     },
     {
@@ -132,6 +145,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 5200,
       color: "#ef4444",
       colorHex: 0xef4444,
+      icon: "assets/icons/crimson_vortex.png",
       desc: "Detonate a blood vortex around you, leeching 6% max HP.",
     },
     {
@@ -141,6 +155,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 9000,
       color: "#fb7185",
       colorHex: 0xfb7185,
+      icon: "assets/icons/pact_of_the_chalice.png",
       desc: "Gain +25% ATK & +30% Speed for 6s and restore 15% HP.",
     },
     {
@@ -150,6 +165,7 @@ export const CLASS_SPELLS: Record<HeroClassId, [SpellSlotDef, SpellSlotDef, Spel
       cooldownMs: 8000,
       color: "#e11d48",
       colorHex: 0xe11d48,
+      icon: "assets/icons/crimson_eclipse.png",
       desc: "Unleash 8 Sanguine Waves in a ring dealing 165% ATK & leeching.",
     },
   ],

@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { bgm, sfx } from "../audio/sound";
 import { HERO_CLASS_ORDER, HERO_CLASSES } from "../data/classes";
-import type { HeroClassId } from "../types";
+import { GAME_EVENTS, type HeroClassId } from "../types";
 
 interface ClassCardRefs {
   bg: Phaser.GameObjects.Rectangle;
@@ -12,6 +12,8 @@ interface ClassCardRefs {
 export class MenuScene extends Phaser.Scene {
   private selectedClass: HeroClassId = "gilded";
   private cards: ClassCardRefs[] = [];
+  private uiRoot!: Phaser.GameObjects.Container;
+  private bgGraphics!: Phaser.GameObjects.Graphics;
   private detailTitle!: Phaser.GameObjects.Text;
   private detailStats!: Phaser.GameObjects.Text;
   private detailKit!: Phaser.GameObjects.Text;
@@ -24,20 +26,14 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.started = false;
     this.cards = [];
-    const { width, height } = this.scale;
-    const cx = width / 2;
+    this.game.events.emit(GAME_EVENTS.HUD_VISIBILITY, false);
 
     this.cameras.main.setBackgroundColor("#06080d");
-
-    const bg = this.add.graphics();
-    bg.fillGradientStyle(0x111524, 0x111524, 0x06080d, 0x06080d, 1);
-    bg.fillRect(0, 0, width, height);
-    bg.lineStyle(2, 0x614c2c, 0.8);
-    bg.strokeRect(18, 18, width - 36, height - 36);
+    this.bgGraphics = this.add.graphics();
 
     // Ambient embers
-    this.add.particles(cx, height - 16, "vfx_spark", {
-      x: { min: -width * 0.45, max: width * 0.45 },
+    this.add.particles(this.scale.width / 2, this.scale.height - 16, "vfx_spark", {
+      x: { min: -460, max: 460 },
       y: { min: -30, max: 10 },
       lifespan: { min: 2600, max: 4400 },
       speedY: { min: -40, max: -18 },
@@ -49,8 +45,11 @@ export class MenuScene extends Phaser.Scene {
       blendMode: "ADD",
     });
 
-    this.add
-      .text(cx, 54, "CHRONICLES OF THE SHATTERED CROWN - v2 prototype", {
+    // Responsive root centered around logical 960x540 design coordinates
+    this.uiRoot = this.add.container(0, 0);
+
+    const title = this.add
+      .text(0, -220, "CHRONICLES OF THE SHATTERED CROWN - v2 prototype", {
         fontFamily: "Georgia, serif",
         fontSize: "22px",
         fontStyle: "bold",
@@ -60,21 +59,23 @@ export class MenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.add
-      .text(cx, 82, "CHOOSE YOUR HERO CLASS", {
+    const subtitle = this.add
+      .text(0, -190, "CHOOSE YOUR HERO CLASS", {
         fontSize: "12px",
         color: "#9fa8c4",
         letterSpacing: 3,
       })
       .setOrigin(0.5);
 
+    this.uiRoot.add([title, subtitle]);
+
     // 4 Hero Class Cards
     const cardW = 200;
-    const cardH = 192;
+    const cardH = 190;
     const gap = 18;
     const totalW = cardW * 4 + gap * 3;
-    const startX = cx - totalW / 2 + cardW / 2;
-    const cardY = 200;
+    const startX = -totalW / 2 + cardW / 2;
+    const cardY = -72;
 
     HERO_CLASS_ORDER.forEach((id, idx) => {
       const def = HERO_CLASSES[id];
@@ -91,7 +92,7 @@ export class MenuScene extends Phaser.Scene {
       sprite.setScale(id === "gilded" ? 0.56 : 0.88);
       sprite.play(`${id}-idle`);
 
-      this.add
+      const nameTxt = this.add
         .text(x, cardY + 46, def.name, {
           fontFamily: "Georgia, serif",
           fontSize: "14px",
@@ -100,7 +101,7 @@ export class MenuScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
-      this.add
+      const roleTxt = this.add
         .text(x, cardY + 66, def.role, {
           fontSize: "11px",
           color: def.accentColor,
@@ -115,30 +116,30 @@ export class MenuScene extends Phaser.Scene {
         if (this.selectedClass !== id) cardBg.setFillStyle(0x111524, 0.92);
       });
 
+      this.uiRoot.add([cardBg, accentBar, sprite, nameTxt, roleTxt]);
       this.cards.push({ bg: cardBg, accentBar, id });
     });
 
     // Selected hero detail panel
-    this.add
-      .rectangle(cx, 368, totalW, 108, 0x0d101b, 0.92)
+    const detailPanel = this.add
+      .rectangle(0, 96, totalW, 108, 0x0d101b, 0.92)
       .setStrokeStyle(1, 0x353f59);
 
-    this.detailTitle = this.add
-      .text(cx - totalW / 2 + 16, 326, "", {
-        fontFamily: "Georgia, serif",
-        fontSize: "15px",
-        fontStyle: "bold",
-        color: "#f4cf7c",
-      });
+    this.detailTitle = this.add.text(-totalW / 2 + 16, 54, "", {
+      fontFamily: "Georgia, serif",
+      fontSize: "15px",
+      fontStyle: "bold",
+      color: "#f4cf7c",
+    });
 
     this.detailStats = this.add
-      .text(cx + totalW / 2 - 16, 327, "", {
+      .text(totalW / 2 - 16, 55, "", {
         fontSize: "12px",
         color: "#b8c4de",
       })
       .setOrigin(1, 0);
 
-    this.detailKit = this.add.text(cx - totalW / 2 + 16, 352, "", {
+    this.detailKit = this.add.text(-totalW / 2 + 16, 80, "", {
       fontSize: "12px",
       color: "#d9deed",
       lineSpacing: 5,
@@ -146,14 +147,14 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // Enter Dungeon CTA
-    const btnY = 468;
+    const btnY = 198;
     const btnBg = this.add
-      .rectangle(cx, btnY, 244, 46, 0x251b38)
+      .rectangle(0, btnY, 244, 46, 0x251b38)
       .setStrokeStyle(2, 0xe0b254)
       .setInteractive({ useHandCursor: true });
 
     const btnText = this.add
-      .text(cx, btnY, "ENTER DUNGEON", {
+      .text(0, btnY, "ENTER DUNGEON", {
         fontFamily: "Georgia, serif",
         fontSize: "17px",
         fontStyle: "bold",
@@ -172,12 +173,21 @@ export class MenuScene extends Phaser.Scene {
     });
     btnBg.on("pointerdown", () => this.startGame());
 
-    this.add
-      .text(cx, 506, "WASD/Arrows: Move  •  Click/Space: Attack  •  Shift: Dash  •  Q: Class Skill  •  H: Potion  •  E: Interact", {
+    const hintTxt = this.add
+      .text(0, 238, "WASD/Arrows: Move  •  Click/Space: Attack  •  1-4: Spells  •  Shift: Dash  •  H/G: Potions  •  E: Interact", {
         fontSize: "11px",
         color: "#7f8aa8",
       })
       .setOrigin(0.5);
+
+    this.uiRoot.add([detailPanel, this.detailTitle, this.detailStats, this.detailKit, btnBg, btnText, hintTxt]);
+
+    this.layout();
+    const onResize = () => this.layout();
+    this.scale.on("resize", onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off("resize", onResize);
+    });
 
     this.selectHero(this.selectedClass);
 
@@ -197,6 +207,20 @@ export class MenuScene extends Phaser.Scene {
     });
     this.input.keyboard?.once("keydown-ENTER", () => this.startGame());
     this.input.keyboard?.once("keydown-SPACE", () => this.startGame());
+  }
+
+  private layout(): void {
+    const w = this.scale.width;
+    const h = this.scale.height;
+
+    this.bgGraphics.clear();
+    this.bgGraphics.fillGradientStyle(0x111524, 0x111524, 0x06080d, 0x06080d, 1);
+    this.bgGraphics.fillRect(0, 0, w, h);
+    this.bgGraphics.lineStyle(2, 0x614c2c, 0.8);
+    this.bgGraphics.strokeRect(12, 12, Math.max(20, w - 24), Math.max(20, h - 24));
+
+    const scale = Math.min(w / 960, h / 540, 1.35);
+    this.uiRoot.setPosition(w / 2, h / 2).setScale(scale);
   }
 
   private cycleHero(dir: number): void {
@@ -233,6 +257,5 @@ export class MenuScene extends Phaser.Scene {
     sfx.unlock();
     this.started = true;
     this.scene.start("WorldScene", { heroClass: this.selectedClass });
-    this.scene.launch("HudScene");
   }
 }

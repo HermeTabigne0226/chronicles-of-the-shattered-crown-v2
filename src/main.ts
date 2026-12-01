@@ -1,24 +1,24 @@
 import Phaser from "phaser";
 import "./style.css";
 import { BootScene } from "./scenes/BootScene";
-import { HudScene } from "./scenes/HudScene";
 import { MenuScene } from "./scenes/MenuScene";
 import { WorldScene } from "./scenes/WorldScene";
+import { HudOverlay } from "./ui/hudOverlay";
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: "game-root",
-  width: 960,
-  height: 540,
-  backgroundColor: "#0c0a12",
+  width: window.innerWidth || 960,
+  height: window.innerHeight || 540,
+  backgroundColor: "#06080d",
   pixelArt: true,
   roundPixels: true,
   input: {
     activePointers: 4,
   },
   scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
+    mode: Phaser.Scale.RESIZE,
+    autoCenter: Phaser.Scale.NO_CENTER,
   },
   physics: {
     default: "arcade",
@@ -27,7 +27,8 @@ const config: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [BootScene, MenuScene, WorldScene, HudScene],
+  scene: [BootScene, MenuScene, WorldScene],
 };
 
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+new HudOverlay(game);

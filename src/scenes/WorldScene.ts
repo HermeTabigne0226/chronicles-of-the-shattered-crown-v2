@@ -199,7 +199,14 @@ export class WorldScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
     this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
     this.cameras.main.setBackgroundColor("#06080d");
-    this.cameras.main.setZoom(1.55);
+    this.updateCameraZoom();
+
+    const onResize = () => this.updateCameraZoom();
+    this.scale.on("resize", onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off("resize", onResize);
+      this.game.events.emit(GAME_EVENTS.HUD_VISIBILITY, false);
+    });
 
     this.floorContainer = this.add.container(0, 0);
     this.walls = this.physics.add.staticGroup();
@@ -214,8 +221,16 @@ export class WorldScene extends Phaser.Scene {
     this.setupHudEventListeners();
 
     this.cameras.main.startFollow(this.player, true, 0.14, 0.14);
+    this.game.events.emit(GAME_EVENTS.HUD_VISIBILITY, true);
 
     this.loadFloor(1);
+  }
+
+  private updateCameraZoom(): void {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const zoom = Phaser.Math.Clamp(Math.min(w / 500, h / 280), 1.35, 2.25);
+    this.cameras.main.setZoom(zoom);
   }
 
   update(time: number, delta: number): void {
@@ -231,7 +246,7 @@ export class WorldScene extends Phaser.Scene {
         this.restartRun();
       } else if (Phaser.Input.Keyboard.JustDown(this.keys.esc)) {
         bgm.play("menu");
-        this.scene.stop("HudScene");
+        this.game.events.emit(GAME_EVENTS.HUD_VISIBILITY, false);
         this.scene.start("MenuScene");
         return;
       }
@@ -402,7 +417,6 @@ export class WorldScene extends Phaser.Scene {
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
       sfx.unlock();
       if (this.touchUiActive) return;
-      if (pointer.y > 468 || (pointer.y < 145 && (pointer.x < 255 || pointer.x > 740))) return;
       if (pointer.leftButtonDown() && !this.isDead && this.modalMode === "none") {
         const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
         const dir = new Phaser.Math.Vector2(worldPt.x - this.player.x, worldPt.y - this.player.y);
@@ -422,6 +436,11 @@ export class WorldScene extends Phaser.Scene {
     const onOpenInv = () => {
       if (this.isDead) return;
       this.modalMode = this.modalMode === "inventory" ? "none" : "inventory";
+      this.emitHud(true);
+    };
+    const onOpenMenu = () => {
+      if (this.isDead) return;
+      this.modalMode = this.modalMode === "menu" ? "none" : "menu";
       this.emitHud(true);
     };
     const onCloseModal = () => {
@@ -467,11 +486,11 @@ export class WorldScene extends Phaser.Scene {
       }
     };
     const onRespawn = () => {
-      if (this.isDead) this.restartRun();
+      this.restartRun();
     };
     const onReturnMenu = () => {
       bgm.play("menu");
-      this.scene.stop("HudScene");
+      this.game.events.emit(GAME_EVENTS.HUD_VISIBILITY, false);
       this.scene.start("MenuScene");
     };
 
@@ -479,6 +498,7 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.on(GAME_EVENTS.SELL_ITEM, onSell);
     this.game.events.on(GAME_EVENTS.BUY_OFFER, onBuy);
     this.game.events.on(GAME_EVENTS.OPEN_INVENTORY, onOpenInv);
+    this.game.events.on(GAME_EVENTS.OPEN_MENU, onOpenMenu);
     this.game.events.on(GAME_EVENTS.CLOSE_MODAL, onCloseModal);
     this.game.events.on(GAME_EVENTS.TOGGLE_MUTE, onToggleMute);
     this.game.events.on(GAME_EVENTS.TOUCH_MOVE, onTouchMove);
@@ -498,6 +518,7 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.off(GAME_EVENTS.SELL_ITEM, onSell);
       this.game.events.off(GAME_EVENTS.BUY_OFFER, onBuy);
       this.game.events.off(GAME_EVENTS.OPEN_INVENTORY, onOpenInv);
+      this.game.events.off(GAME_EVENTS.OPEN_MENU, onOpenMenu);
       this.game.events.off(GAME_EVENTS.CLOSE_MODAL, onCloseModal);
       this.game.events.off(GAME_EVENTS.TOGGLE_MUTE, onToggleMute);
       this.game.events.off(GAME_EVENTS.TOUCH_MOVE, onTouchMove);
@@ -1830,8 +1851,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private showBanner(text: string): void {
+    const z = this.cameras.main.zoom || 1;
     const banner = this.add
-      .text(this.scale.width / 2, 108, text, {
+      .text(this.scale.width / 2, this.scale.height / 2 - (this.scale.height * 0.24) / z, text, {
         fontFamily: "Georgia, serif",
         fontSize: "16px",
         fontStyle: "bold",
@@ -1840,6 +1862,7 @@ export class WorldScene extends Phaser.Scene {
         strokeThickness: 4,
       })
       .setOrigin(0.5)
+      .setScale(1 / z)
       .setScrollFactor(0)
       .setDepth(WORLD_H + 1000);
 
@@ -1862,6 +1885,7 @@ export class WorldScene extends Phaser.Scene {
       name: s.name,
       mpCost: s.mpCost,
       color: s.color,
+      icon: s.icon,
       remainingMs: Math.max(0, this.spellReadyAt[idx] - now),
       maxMs: s.cooldownMs,
     }));
@@ -1902,10 +1926,12 @@ export class WorldScene extends Phaser.Scene {
     const playerTx = Phaser.Math.Clamp(Math.floor(this.player.x / TILE_SIZE), 0, MAP_W - 1);
     const playerTy = Phaser.Math.Clamp(Math.floor(this.player.y / TILE_SIZE), 0, MAP_H - 1);
 
+    const enemiesAlive = this.enemies.countActive(true);
     const snapshot: HudSnapshot = {
       heroClass: this.heroClassId,
       floor: this.floorData.floor,
       actName: this.floorData.act.name,
+      floorCleared: enemiesAlive === 0,
       stats: { ...this.stats },
       cooldowns: {
         dashRemaining: Math.max(0, this.nextDashAt - now),
@@ -1915,7 +1941,7 @@ export class WorldScene extends Phaser.Scene {
       equipment: { ...this.equipment },
       bag: [...this.bag],
       buffs: activeBuffs,
-      enemiesAlive: this.enemies.countActive(true),
+      enemiesAlive,
       interactHint: this.interactHint,
       boss,
       minimap: {
