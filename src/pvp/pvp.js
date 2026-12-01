@@ -533,6 +533,16 @@ let pvpEndCountdownTimer = null;
 let pvpEndBackupTimer = null;
 let pvpRoundLostRetryTimer = null;
 let pvpBgHeartbeatTimer = null;
+let pvpBotNextRoundTimer = null;
+let lastBotMatchConfig = null;
+let lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0 };
+
+function clearPvpBotRoundTimer() {
+  if (pvpBotNextRoundTimer) {
+    clearTimeout(pvpBotNextRoundTimer);
+    pvpBotNextRoundTimer = null;
+  }
+}
 
 export function clearPvpBgHeartbeat() {
   if (pvpBgHeartbeatTimer) {
@@ -624,6 +634,7 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   clearPvpEndCountdown();
   clearPvpRoundLostRetry();
   clearPvpBgHeartbeat();
+  clearPvpBotRoundTimer();
   closeModalIfOpen("confirm-dialog", "pvp_return");
   closeModalIfOpen("pvp-guide-dialog", "pvp_return");
   closeModalIfOpen("end-dialog", "pvp_return");
@@ -631,11 +642,13 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   if (vsOverlay) vsOverlay.hidden = true;
   const matchOverlay = document.getElementById("pvp-match-overlay");
   if (matchOverlay) matchOverlay.hidden = true;
+  const wasBotMatch = Boolean(runtime.state?.isPvpBot);
   if (leaveRoom && pvpNet.connected && pvpNet.room) {
     pvpNet.send({ type: "leave_lobby" });
   }
   if (runtime.state) {
     runtime.state.isPvp = false;
+    runtime.state.isPvpBot = false;
     runtime.state.runEnded = true;
     runtime.state.pvpRoundEnded = true;
     runtime.state.pvpMatchOverShown = false;
@@ -645,7 +658,7 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   if (sfHud) sfHud.hidden = true;
   if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
   if (pvpHooks.showMainMenu) pvpHooks.showMainMenu();
-  if (openLobby && pvpHooks.openPvpDialog) pvpHooks.openPvpDialog();
+  if (openLobby && pvpHooks.openPvpDialog) pvpHooks.openPvpDialog(wasBotMatch ? "solo" : undefined);
 }
 
 const CLOUD_WAKE_BACKOFFS_MS = [2500, 4000, 5000, 6500, 8000];
@@ -1010,11 +1023,13 @@ export function createOpponentEntity(playerData, spawn) {
     sunderTimer: 0,
     hurtTimer: 0,
     tempDefTimer: 0,
+    manaShieldTimer: 0,
     hasteTimer: 0,
     retributionTimer: 0,
     pvpDmgTimer: 0,
     regenTimer: 0,
     bobPhase: 0,
+    botAi: { atkCd: 0.75, skillCd: 2.2, dashCd: 3.4, ultCd: 9.0, strafeDir: 1, strafeTimer: 1.4, animTimer: 0 },
   };
 }
 
@@ -1040,6 +1055,10 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
   runtime.state = {
     startedByUser: true,
     isPvp: true,
+    isPvpBot: Boolean(room.isBotMatch),
+    pvpBotDifficulty: room.botDifficulty || "hard",
+    pvpRoom: room,
+    pvpStats: lastPvpMatchStats,
     pvpRoomId: room.id,
     pvpMySlot: mySlot,
     pvpRound: room.round || 1,
@@ -1220,9 +1239,74 @@ export function syncPvpIntroTimer(s = runtime.state) {
   return rem;
 }
 
+export function startSoloPvpBotMatch({
+  heroName,
+  heroClass = "mage",
+  loadout = null,
+  botClass = "random",
+  difficulty = "hard",
+  mapId = 0,
+} = {}) {
+  const validHeroes = ["mage", "gilded", "ranger", "reaver"];
+  const myClass = validHeroes.includes(heroClass) ? heroClass : "mage";
+  const resolvedBotClass = validHeroes.includes(botClass)
+    ? botClass
+    : validHeroes[Math.floor(Math.random() * validHeroes.length)];
+  const botNames = {
+    mage: "AI Archmage",
+    gilded: "AI Knight",
+    ranger: "AI Ranger",
+    reaver: "AI Reaver",
+  };
+  const myLoadout = Array.isArray(loadout) && loadout.length >= 4
+    ? [...loadout]
+    : [...(CLASS_DEFAULT_LOADOUTS[myClass] || DEFAULT_LOADOUT)];
+  const safeMapId = Number.isInteger(Number(mapId)) ? Math.max(0, Math.min(PVP_MAPS.length - 1, Number(mapId))) : 0;
+  const safeDiff = ["normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+
+  lastBotMatchConfig = {
+    heroName: (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Challenger"),
+    heroClass: myClass,
+    loadout: myLoadout,
+    botClass: validHeroes.includes(botClass) ? botClass : "random",
+    difficulty: safeDiff,
+    mapId: safeMapId,
+  };
+
+  const room = {
+    id: "solo_bot",
+    name: `Solo Sparring (${safeDiff.toUpperCase()})`,
+    mapId: safeMapId,
+    round: 1,
+    scores: [0, 0],
+    isBotMatch: true,
+    botDifficulty: safeDiff,
+    players: [
+      {
+        slot: 0,
+        heroName: lastBotMatchConfig.heroName,
+        heroClass: myClass,
+        loadout: myLoadout,
+        ready: true,
+      },
+      {
+        slot: 1,
+        heroName: botNames[resolvedBotClass] || "AI Rival",
+        heroClass: resolvedBotClass,
+        loadout: [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)],
+        ready: true,
+      },
+    ],
+  };
+
+  startPvpMatchSession(room, 0);
+}
+
 export function startPvpMatchSession(room, mySlot) {
   clearPvpEndCountdown();
   clearPvpRoundLostRetry();
+  clearPvpBotRoundTimer();
+  lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0 };
   closeModalIfOpen("confirm-dialog", "match_start");
   closeModalIfOpen("end-dialog", "match_start");
   const matchOverlay = document.getElementById("pvp-match-overlay");
@@ -1242,12 +1326,13 @@ export function startPvpMatchSession(room, mySlot) {
   if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
   runtime.uiDirty = true;
   showPvpVsLoadingScreen(room, mySlot, 5000);
-  addLog(`PvP Duel started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`, "story");
+  addLog(`${room.isBotMatch ? "Solo AI Sparring" : "PvP Duel"} started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`, "story");
 }
 
 export function startPvpRound(room, mySlot) {
   clearPvpEndCountdown();
   clearPvpRoundLostRetry();
+  clearPvpBotRoundTimer();
   closeModalIfOpen("confirm-dialog", "next_round");
   closeModalIfOpen("end-dialog", "next_round");
   const matchOverlay = document.getElementById("pvp-match-overlay");
@@ -1276,6 +1361,14 @@ export function notifyLocalPvpDefeat() {
   const p = s.player;
   const stats = getPlayerStats(p);
   const roundNum = s.pvpRound || 1;
+  if (s.isPvpBot) {
+    p.hp = 0;
+    p.anim = "death";
+    p.animTimer = 1.2;
+    addFloat(p.x, p.y - 0.5, "K.O.!", "#ef4444");
+    finishBotPvpRound(s.pvpMySlot === 0 ? 1 : 0, "ko");
+    return;
+  }
   s.pvpRoundEnded = true;
   p.hp = 0;
   p.anim = "death";
@@ -1332,12 +1425,346 @@ export function notifyLocalPvpDefeat() {
 export function notifyLocalPvpTimeout() {
   const s = runtime.state;
   if (!s?.isPvp || s.pvpRoundEnded || s.runEnded) return;
+  if (s.isPvpBot) {
+    const myHp = Math.max(0, Math.round(s.player?.hp || 0));
+    const oppHp = Math.max(0, Math.round(s.pvpOpponent?.hp || 0));
+    const winnerSlot = myHp === oppHp ? -1 : myHp > oppHp ? s.pvpMySlot : (s.pvpMySlot === 0 ? 1 : 0);
+    finishBotPvpRound(winnerSlot, "timeout");
+    return;
+  }
   pvpNet.send({
     type: "round_timeout",
     round: s.pvpRound || 1,
     myHp: Math.max(0, Math.round(s.player?.hp || 0)),
     oppHp: Math.max(0, Math.round(s.pvpOpponent?.hp || 0)),
   });
+}
+
+function finishBotPvpRound(winnerSlot, reason = "ko") {
+  const s = runtime.state;
+  if (!s?.isPvpBot || s.pvpRoundEnded || s.runEnded) return;
+  s.pvpRoundEnded = true;
+  clearPvpBotRoundTimer();
+  const scores = [...(s.pvpScores || [0, 0])];
+  if (winnerSlot === 0 || winnerSlot === 1) {
+    scores[winnerSlot] = (scores[winnerSlot] || 0) + 1;
+  }
+  s.pvpScores = scores;
+  if (s.pvpRoom) {
+    s.pvpRoom.scores = [...scores];
+  }
+  const roundNum = s.pvpRound || 1;
+  if (scores[0] >= 2 || scores[1] >= 2) {
+    handleRemoteMatchOver({
+      winnerSlot,
+      scores,
+      round: roundNum,
+      reason,
+    });
+    return;
+  }
+  handleRemoteRoundOver({
+    winnerSlot,
+    isDraw: winnerSlot < 0,
+    scores,
+    round: roundNum,
+    reason,
+  });
+  if (s.pvpRoom) {
+    s.pvpRoom.round = roundNum + 1;
+    const roomRef = s.pvpRoom;
+    pvpBotNextRoundTimer = setTimeout(() => {
+      if (runtime.state?.isPvpBot && !runtime.state.runEnded) {
+        startPvpRound(roomRef, 0);
+      }
+    }, 2600);
+  }
+}
+
+function isPvpBotTileWalkable(level, tx, ty) {
+  if (!level?.grid || tx < 1 || ty < 1 || tx >= MAP_W - 1 || ty >= MAP_H - 1) return false;
+  if (level.grid[ty]?.[tx] === TILE.WALL) return false;
+  if (Array.isArray(level.props) && level.props.some((pr) => pr.solid && !pr.broken && pr.x === tx && pr.y === ty)) {
+    return false;
+  }
+  return true;
+}
+
+function tryMovePvpBot(opp, level, dx, dy) {
+  const nx = opp.x + dx;
+  const ny = opp.y + dy;
+  if (isPvpBotTileWalkable(level, Math.floor(nx), Math.floor(opp.y))) opp.x = nx;
+  if (isPvpBotTileWalkable(level, Math.floor(opp.x), Math.floor(ny))) opp.y = ny;
+  opp.targetX = opp.x;
+  opp.targetY = opp.y;
+}
+
+function updatePvpBotAI(dt) {
+  const s = runtime.state;
+  const opp = s?.pvpOpponent;
+  const p = s?.player;
+  if (!s?.isPvpBot || !opp || !p || opp.hp <= 0 || p.hp <= 0 || s.pvpRoundEnded || s.runEnded) return;
+
+  // Tick delayed bot AoE hazards in PvP
+  if (Array.isArray(s.enemyHazards) && s.enemyHazards.length > 0) {
+    for (let i = s.enemyHazards.length - 1; i >= 0; i--) {
+      const hz = s.enemyHazards[i];
+      hz.timer -= dt;
+      if (hz.timer <= 0) {
+        sfx.nova();
+        spawnBurst(hz.x, hz.y, hz.color || "#c084fc", 18, 1.25);
+        spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, hz.color || "#c084fc", 0.38);
+        if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.radius) {
+          const ang = Math.atan2(p.y - hz.y, p.x - hz.x);
+          applyIncomingPvpHit({
+            dmg: hz.dmg,
+            isCrit: Boolean(hz.isCrit),
+            source: hz.label || "Arena Skill",
+            knockX: Math.cos(ang) * 3.2,
+            knockY: Math.sin(ang) * 3.2,
+            stunDur: hz.stunDur || 0,
+            chillDur: hz.chillDur || 0,
+          });
+        }
+        s.enemyHazards.splice(i, 1);
+      }
+    }
+  }
+
+  const ai = opp.botAi || (opp.botAi = { atkCd: 0.75, skillCd: 2.2, dashCd: 3.4, ultCd: 9.0, strafeDir: 1, strafeTimer: 1.4, animTimer: 0 });
+  opp.stunTimer = Math.max(0, (opp.stunTimer || 0) - dt);
+  opp.frozenTimer = Math.max(0, (opp.frozenTimer || 0) - dt);
+  opp.sunderTimer = Math.max(0, (opp.sunderTimer || 0) - dt);
+  opp.tempDefTimer = Math.max(0, (opp.tempDefTimer || 0) - dt);
+  opp.manaShieldTimer = Math.max(0, (opp.manaShieldTimer || 0) - dt);
+  opp.hasteTimer = Math.max(0, (opp.hasteTimer || 0) - dt);
+  opp.pvpDmgTimer = Math.max(0, (opp.pvpDmgTimer || 0) - dt);
+  ai.animTimer = Math.max(0, (ai.animTimer || 0) - dt);
+  if (ai.animTimer <= 0) opp.anim = "idle";
+
+  // Apply knockback decay safely inside arena
+  if (Math.abs(opp.kbX || 0) > 0.05 || Math.abs(opp.kbY || 0) > 0.05) {
+    tryMovePvpBot(opp, s.level, (opp.kbX || 0) * dt * 2.4, (opp.kbY || 0) * dt * 2.4);
+    opp.kbX *= Math.max(0, 1 - dt * 10);
+    opp.kbY *= Math.max(0, 1 - dt * 10);
+  }
+
+  if (opp.stunTimer > 0 || opp.frozenTimer > 0) return;
+
+  const diffKey = s.pvpBotDifficulty || "hard";
+  const cfg = diffKey === "nightmare"
+    ? { dmgMult: 1.15, cdMult: 0.8, speedMult: 1.08 }
+    : diffKey === "normal"
+      ? { dmgMult: 0.78, cdMult: 1.28, speedMult: 0.9 }
+      : { dmgMult: 0.96, cdMult: 1.0, speedMult: 1.0 };
+
+  ai.atkCd = Math.max(0, ai.atkCd - dt);
+  ai.skillCd = Math.max(0, ai.skillCd - dt);
+  ai.dashCd = Math.max(0, ai.dashCd - dt);
+  ai.ultCd = Math.max(0, ai.ultCd - dt);
+  ai.strafeTimer -= dt;
+  if (ai.strafeTimer <= 0) {
+    ai.strafeTimer = 1.1 + Math.random() * 1.1;
+    ai.strafeDir = Math.random() < 0.5 ? 1 : -1;
+  }
+
+  const dx = p.x - opp.x;
+  const dy = p.y - opp.y;
+  const dist = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  opp.aimAngle = ang;
+  opp.facingLeft = Math.cos(ang) < 0;
+
+  const clsId = opp.heroClass || "gilded";
+  const isRanged = clsId === "mage" || clsId === "ranger";
+  const speed = (4.2 + (opp.hasteTimer > 0 ? 1.1 : 0)) * (opp.chilled > 0 ? 0.65 : 1) * cfg.speedMult;
+
+  // Check if a powerup vial is nearby to contest
+  let targetPowerup = null;
+  if (Array.isArray(s.pvpPowerups) && s.pvpPowerups.length > 0) {
+    for (const pu of s.pvpPowerups) {
+      const puDist = Math.hypot(pu.x + 0.5 - opp.x, pu.y + 0.5 - opp.y);
+      if (puDist <= 4.8 && (!targetPowerup || puDist < targetPowerup.d)) {
+        targetPowerup = { pu, d: puDist };
+      }
+    }
+  }
+
+  let moveX = 0;
+  let moveY = 0;
+  if (targetPowerup) {
+    const pAng = Math.atan2(targetPowerup.pu.y + 0.5 - opp.y, targetPowerup.pu.x + 0.5 - opp.x);
+    moveX = Math.cos(pAng);
+    moveY = Math.sin(pAng);
+    if (targetPowerup.d <= 0.85) {
+      const idx = s.pvpPowerups.indexOf(targetPowerup.pu);
+      if (idx >= 0) s.pvpPowerups.splice(idx, 1);
+      const pu = targetPowerup.pu;
+      spawnRing(pu.x + 0.5, pu.y + 0.5, 38, pu.color, 0.35);
+      spawnBurst(pu.x + 0.5, pu.y + 0.5, pu.color, 14, 1.1);
+      if (pu.kind === "hp") {
+        const heal = Math.max(20, Math.round((opp.maxHp || 1000) * ((pu.hpPct || 12) / 100)));
+        opp.hp = Math.min(opp.maxHp || 1000, opp.hp + heal);
+        addFloat(opp.x, opp.y - 0.5, `+${heal} HP`, pu.color);
+      } else if (pu.kind === "damage") {
+        opp.pvpDmgTimer = 7.0;
+      } else if (pu.kind === "haste") {
+        opp.hasteTimer = 6.0;
+      } else if (pu.kind === "ward") {
+        opp.tempDefTimer = 6.0;
+      } else if (pu.kind === "regen") {
+        opp.hp = Math.min(opp.maxHp || 1000, opp.hp + 90);
+      }
+    }
+  } else if (isRanged) {
+    const desired = 4.9;
+    const radial = dist < desired - 0.9 ? -0.85 : dist > desired + 1.0 ? 0.9 : 0;
+    const perpX = -Math.sin(ang) * ai.strafeDir;
+    const perpY = Math.cos(ang) * ai.strafeDir;
+    moveX = Math.cos(ang) * radial + perpX * 0.65;
+    moveY = Math.sin(ang) * radial + perpY * 0.65;
+  } else {
+    const desired = 1.45;
+    const radial = dist > desired ? 1 : dist < 0.85 ? -0.5 : 0;
+    const perpX = -Math.sin(ang) * ai.strafeDir;
+    const perpY = Math.cos(ang) * ai.strafeDir;
+    moveX = Math.cos(ang) * radial + perpX * 0.55;
+    moveY = Math.sin(ang) * radial + perpY * 0.55;
+  }
+
+  const mLen = Math.hypot(moveX, moveY);
+  if (mLen > 0.05) {
+    tryMovePvpBot(opp, s.level, (moveX / mLen) * speed * dt, (moveY / mLen) * speed * dt);
+    if (ai.animTimer <= 0) opp.anim = "walk";
+  }
+
+  const dmgScale = cfg.dmgMult * (opp.pvpDmgTimer > 0 ? 1.25 : 1);
+
+  // Dash / Blink tactical repositioning
+  if (ai.dashCd <= 0 && ((isRanged && dist < 2.6) || (!isRanged && dist > 4.2))) {
+    ai.dashCd = (isRanged ? 5.2 : 4.8) * cfg.cdMult;
+    const dashDir = isRanged ? -1 : 1;
+    const dashColor = clsId === "mage" ? "#c084fc" : clsId === "ranger" ? "#4ade80" : clsId === "reaver" ? "#f43f5e" : "#facc15";
+    spawnRing(opp.x, opp.y, 34, dashColor, 0.3);
+    spawnBurst(opp.x, opp.y, dashColor, 10, 1.1);
+    for (let step = 0; step < 6; step++) {
+      tryMovePvpBot(opp, s.level, Math.cos(ang) * dashDir * 0.42, Math.sin(ang) * dashDir * 0.42);
+    }
+    spawnRing(opp.x, opp.y, 36, dashColor, 0.3);
+    if (clsId === "reaver" && Math.hypot(p.x - opp.x, p.y - opp.y) <= 1.8) {
+      applyIncomingPvpHit({ dmg: Math.round(36 * dmgScale), isCrit: false, source: "Bloodstep" });
+      opp.hp = Math.min(opp.maxHp || 1000, opp.hp + 28);
+    }
+  }
+
+  // Ultimate ability
+  if (ai.ultCd <= 0 && dist <= 7.2) {
+    ai.ultCd = 11.5 * cfg.cdMult;
+    opp.anim = "attack";
+    ai.animTimer = 0.35;
+    if (clsId === "mage") {
+      s.enemyHazards.push({ x: p.x, y: p.y, radius: 2.3, timer: 0.95, maxTimer: 0.95, color: "#f97316", dmg: Math.round(135 * dmgScale), isCrit: true, stunDur: 0.9, label: "Meteor Strike" });
+      addFloat(opp.x, opp.y - 0.55, "METEOR!", "#f97316");
+    } else if (clsId === "gilded") {
+      s.enemyHazards.push({ x: opp.x, y: opp.y, radius: 2.8, timer: 0.9, maxTimer: 0.9, color: "#fde047", dmg: Math.round(140 * dmgScale), isCrit: true, stunDur: 1.0, label: "Divine Cataclysm" });
+      addFloat(opp.x, opp.y - 0.55, "CATACLYSM!", "#fde047");
+    } else if (clsId === "ranger") {
+      s.enemyHazards.push({ x: p.x, y: p.y, radius: 2.4, timer: 0.85, maxTimer: 0.85, color: "#4ade80", dmg: Math.round(125 * dmgScale), isCrit: true, chillDur: 2.2, label: "Arrow Storm" });
+      addFloat(opp.x, opp.y - 0.55, "ARROW STORM!", "#4ade80");
+    } else {
+      s.enemyHazards.push({ x: opp.x, y: opp.y, radius: 2.9, timer: 0.95, maxTimer: 0.95, color: "#f43f5e", dmg: Math.round(145 * dmgScale), isCrit: true, stunDur: 0.9, label: "Crimson Eclipse" });
+      addFloat(opp.x, opp.y - 0.55, "CRIMSON ECLIPSE!", "#f43f5e");
+    }
+    return;
+  }
+
+  // Signature Skill rotation
+  if (ai.skillCd <= 0 && dist <= (isRanged ? 8.0 : 4.2)) {
+    ai.skillCd = 3.6 * cfg.cdMult;
+    opp.anim = "attack";
+    ai.animTimer = 0.28;
+    if (clsId === "mage") {
+      if (dist <= 2.4) {
+        spawnRing(opp.x, opp.y, 78, "#38bdf8", 0.35);
+        applyIncomingPvpHit({ dmg: Math.round(68 * dmgScale), isCrit: false, source: "Frost Nova", chillDur: 2.0, knockX: Math.cos(ang) * 4, knockY: Math.sin(ang) * 4 });
+      } else {
+        opp.manaShieldTimer = Math.max(opp.manaShieldTimer || 0, 3.2);
+        spawnRing(opp.x, opp.y, 44, "#a855f7", 0.35);
+        s.projectiles.push({
+          x: opp.x, y: opp.y, vx: Math.cos(ang) * 9.5, vy: Math.sin(ang) * 9.5,
+          radius: 0.32, dmg: Math.round(78 * dmgScale), color: "#c084fc", projKind: "arcane_orb",
+          life: 1.0, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(78 * dmgScale), isCrit: Math.random() < 0.25, source: "Arcane Bolt", knockX: Math.cos(ang) * 2.5, knockY: Math.sin(ang) * 2.5 }),
+        });
+      }
+    } else if (clsId === "gilded") {
+      if (opp.hp < (opp.maxHp || 1000) * 0.55 && opp.tempDefTimer <= 0) {
+        opp.tempDefTimer = 3.4;
+        spawnRing(opp.x, opp.y, 44, "#facc15", 0.35);
+        addFloat(opp.x, opp.y - 0.5, "AEGIS GUARD!", "#facc15");
+      } else {
+        spawnRing(opp.x, opp.y, 68, "#fde047", 0.35);
+        s.projectiles.push({
+          x: opp.x, y: opp.y, vx: Math.cos(ang) * 9.2, vy: Math.sin(ang) * 9.2,
+          radius: 0.36, dmg: Math.round(74 * dmgScale), color: "#fde047", projKind: "holy_lance",
+          life: 0.85, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(74 * dmgScale), isCrit: Math.random() < 0.25, source: "Radiant Cleave", knockX: Math.cos(ang) * 3.5, knockY: Math.sin(ang) * 3.5 }),
+        });
+      }
+    } else if (clsId === "ranger") {
+      for (const spread of [-0.16, 0, 0.16]) {
+        const a = ang + spread;
+        s.projectiles.push({
+          x: opp.x, y: opp.y, vx: Math.cos(a) * 11.2, vy: Math.sin(a) * 11.2,
+          radius: 0.24, dmg: Math.round(48 * dmgScale), color: "#4ade80", projKind: "thorn_shot",
+          life: 0.95, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(48 * dmgScale), isCrit: Math.random() < 0.25, source: "Thorn Salvo", chillDur: 1.2 }),
+        });
+      }
+    } else {
+      if (dist <= 2.35) {
+        spawnRing(opp.x, opp.y, 68, "#f43f5e", 0.35);
+        spawnBurst(opp.x, opp.y, "#f43f5e", 14, 1.2);
+        const reapDmg = Math.round(82 * dmgScale);
+        applyIncomingPvpHit({ dmg: reapDmg, isCrit: Math.random() < 0.28, source: "Sanguine Reap", knockX: Math.cos(ang) * 2.8, knockY: Math.sin(ang) * 2.8 });
+        opp.hp = Math.min(opp.maxHp || 1000, opp.hp + Math.round(reapDmg * 0.35));
+      } else {
+        s.projectiles.push({
+          x: opp.x, y: opp.y, vx: Math.cos(ang) * 10.2, vy: Math.sin(ang) * 10.2,
+          radius: 0.28, dmg: Math.round(72 * dmgScale), color: "#fb7185", projKind: "blood_wave",
+          life: 0.85, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(72 * dmgScale), isCrit: false, source: "Blood Lance" }),
+        });
+      }
+    }
+    return;
+  }
+
+  // Basic Attack
+  if (ai.atkCd <= 0) {
+    if (!isRanged && dist <= 2.05) {
+      ai.atkCd = 0.72 * cfg.cdMult;
+      opp.anim = "attack";
+      ai.animTimer = 0.24;
+      s.slashes.push({ x: opp.x * TILE_SIZE, y: opp.y * TILE_SIZE, angle: ang, range: 48, color: clsId === "reaver" ? "#f43f5e" : "#fde047", life: 0.16, maxLife: 0.16 });
+      const isCrit = Math.random() < 0.24;
+      const base = Math.round((clsId === "reaver" ? 44 : 46) * (isCrit ? 1.45 : 1) * dmgScale);
+      applyIncomingPvpHit({ dmg: base, isCrit, source: clsId === "reaver" ? "Blood Scythe" : "Gilded Blade", knockX: Math.cos(ang) * 2.6, knockY: Math.sin(ang) * 2.6 });
+    } else if (isRanged && dist <= 8.5) {
+      ai.atkCd = 0.78 * cfg.cdMult;
+      opp.anim = "attack";
+      ai.animTimer = 0.22;
+      const isCrit = Math.random() < 0.24;
+      const base = Math.round((clsId === "mage" ? 38 : 36) * (isCrit ? 1.45 : 1) * dmgScale);
+      s.projectiles.push({
+        x: opp.x, y: opp.y, vx: Math.cos(ang) * 10.5, vy: Math.sin(ang) * 10.5,
+        radius: 0.24, dmg: base, color: clsId === "mage" ? "#c084fc" : "#86efac",
+        projKind: clsId === "mage" ? "arcane_orb" : "thorn_shot",
+        life: 0.95, isEnemy: true, isPvpVisual: false,
+        onPvpHit: () => applyIncomingPvpHit({ dmg: base, isCrit, source: clsId === "mage" ? "Arcane Orb" : "Sylvan Arrow" }),
+      });
+    }
+  }
 }
 
 export function updatePvpFrame(dt) {
@@ -1447,6 +1874,7 @@ export function updatePvpFrame(dt) {
   if (!s.pvpRoundEnded && !s.runEnded && (s.pvpIntroTimer || 0) <= 0) {
     updatePvpPowerups(dt);
     updatePvpArenaHazards(dt);
+    if (s.isPvpBot) updatePvpBotAI(dt);
   }
 
   // Broadcast local player snapshot ~22Hz (skip once round has ended so stale hp:0 cannot leak into next round)
@@ -1628,7 +2056,12 @@ function applyPvpPowerupToPlayer(pu) {
   if (pu.kind === "hp") {
     const pct = pu.hpPct || 12;
     const heal = Math.max(1, Math.round(stats.maxHp * (pct / 100)));
+    const before = p.hp;
     p.hp = Math.min(stats.maxHp, p.hp + heal);
+    const gained = Math.max(0, Math.round(p.hp - before));
+    if (gained > 0 && s.pvpStats) {
+      s.pvpStats.healingDone = (s.pvpStats.healingDone || 0) + gained;
+    }
     addFloat(p.x, p.y - 0.5, `+${heal} HP (${pct}%)`, pu.color);
     addLog(`Picked up ${pu.name}: restored +${heal} HP (${pct}%).`, "heal");
   } else if (pu.kind === "regen") {
@@ -1668,7 +2101,32 @@ export function broadcastPvpAction(action) {
 
 export function sendPvpHit(payload) {
   const s = runtime.state;
-  if (!s?.isPvp || !pvpNet.connected) return;
+  if (!s?.isPvp) return;
+  if (s.pvpStats) {
+    s.pvpStats.damageDealt = (s.pvpStats.damageDealt || 0) + Math.max(0, Math.round(payload?.dmg || 0));
+    s.pvpStats.hitsLanded = (s.pvpStats.hitsLanded || 0) + 1;
+    if (payload?.isCrit) s.pvpStats.critsLanded = (s.pvpStats.critsLanded || 0) + 1;
+  }
+  if (s.isPvpBot) {
+    const opp = s.pvpOpponent;
+    if (!opp || opp.hp <= 0 || s.pvpRoundEnded || s.runEnded) return;
+    let dmg = Math.max(1, Math.round(payload?.dmg || 0));
+    if ((opp.tempDefTimer || 0) > 0) dmg = Math.max(1, Math.round(dmg * 0.72));
+    if ((opp.manaShieldTimer || 0) > 0) dmg = Math.max(1, Math.round(dmg * 0.68));
+    opp.hp = Math.max(0, opp.hp - dmg);
+    opp.hurtTimer = 0.18;
+    opp.kbX = (opp.kbX || 0) + (Number(payload?.knockX) || 0) * 0.55;
+    opp.kbY = (opp.kbY || 0) + (Number(payload?.knockY) || 0) * 0.55;
+    if (payload?.stunDur) opp.stunTimer = Math.max(opp.stunTimer || 0, Number(payload.stunDur));
+    if (payload?.freezeDur) opp.frozenTimer = Math.max(opp.frozenTimer || 0, Number(payload.freezeDur));
+    if (payload?.chillDur) opp.chilled = Math.max(opp.chilled || 0, Number(payload.chillDur));
+    if (payload?.sunderDur) opp.sunderTimer = Math.max(opp.sunderTimer || 0, Number(payload.sunderDur));
+    if (opp.hp <= 0 && !s.pvpRoundEnded) {
+      finishBotPvpRound(s.pvpMySlot, "ko");
+    }
+    return;
+  }
+  if (!pvpNet.connected) return;
   pvpNet.send({ type: "pvp_hit", round: s.pvpRound || 1, ...payload });
 }
 
@@ -2093,7 +2551,7 @@ function startPvpEndLobbyCountdown() {
   pvpEndBackupTimer = setTimeout(finishReturn, 4200);
 }
 
-function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "" }) {
+function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "", isBotMatch = false }) {
   closeModalIfOpen("confirm-dialog", "match_over");
   closeModalIfOpen("pvp-guide-dialog", "match_over");
   closeModalIfOpen("skill-dialog", "match_over");
@@ -2104,6 +2562,8 @@ function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "" })
   const titleEl = document.getElementById("pvp-match-title");
   const summaryEl = document.getElementById("pvp-match-summary");
   const statsEl = document.getElementById("pvp-match-stats");
+  const cdEl = document.getElementById("pvp-match-countdown");
+  const rematchBtn = document.getElementById("btn-pvp-match-rematch");
   const lobbyBtn = document.getElementById("btn-pvp-match-lobby");
   const menuBtn = document.getElementById("btn-pvp-match-menu");
 
@@ -2115,7 +2575,20 @@ function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "" })
   if (summaryEl) summaryEl.textContent = summary || "";
   if (statsEl) statsEl.innerHTML = statsHtml || "";
 
+  if (rematchBtn) {
+    const canRematch = isBotMatch ? Boolean(lastBotMatchConfig) : Boolean(pvpNet.connected);
+    rematchBtn.hidden = !canRematch;
+    rematchBtn.textContent = isBotMatch ? "Instant Rematch" : "Rematch in Lobby";
+    rematchBtn.onclick = () => {
+      if (isBotMatch && lastBotMatchConfig) {
+        startSoloPvpBotMatch(lastBotMatchConfig);
+      } else {
+        returnToPvpLobbyFromMatch({ leaveRoom: false, openLobby: true });
+      }
+    };
+  }
   if (lobbyBtn) {
+    lobbyBtn.textContent = isBotMatch ? "Solo Arena Setup" : "Go to PvP Lobby";
     lobbyBtn.onclick = () => returnToPvpLobbyFromMatch({ leaveRoom: false, openLobby: true });
   }
   if (menuBtn) {
@@ -2124,12 +2597,18 @@ function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "" })
   if (overlay) {
     overlay.hidden = false;
   }
-  startPvpEndLobbyCountdown();
+  if (isBotMatch) {
+    clearPvpEndCountdown();
+    if (cdEl) cdEl.textContent = "Sparring complete — tap Instant Rematch to fight again!";
+  } else {
+    startPvpEndLobbyCountdown();
+  }
 }
 
 function handleRemoteMatchOver(msg) {
   clearPvpRoundLostRetry();
   clearPvpBgHeartbeat();
+  clearPvpBotRoundTimer();
   const s = runtime.state;
   if (!s?.isPvp || s.pvpMatchOverShown) return;
   s.pvpMatchOverShown = true;
@@ -2140,11 +2619,14 @@ function handleRemoteMatchOver(msg) {
   if (won && s.pvpOpponent && msg.reason !== "timeout") {
     s.pvpOpponent.hp = 0;
   }
+  const isBotMatch = Boolean(s.isPvpBot);
   try {
     if (won) {
       sfx.victory();
-      runtime.meta.soulShards = (runtime.meta.soulShards || 0) + 2;
-      saveMeta();
+      if (!isBotMatch) {
+        runtime.meta.soulShards = (runtime.meta.soulShards || 0) + 2;
+        saveMeta();
+      }
     } else {
       sfx.gameOver();
     }
@@ -2157,19 +2639,28 @@ function handleRemoteMatchOver(msg) {
   const winnerName = won ? myName : oppName;
   const mySc = s.pvpScores[s.pvpMySlot] ?? 0;
   const oppSc = s.pvpScores[s.pvpMySlot === 0 ? 1 : 0] ?? 0;
+  const matchStats = s.pvpStats || lastPvpMatchStats || {};
+  const dmgTotal = Math.max(0, Math.round(matchStats.damageDealt || 0));
+  const healTotal = Math.max(0, Math.round(matchStats.healingDone || 0));
+  const critsTotal = Math.max(0, Math.round(matchStats.critsLanded || 0));
 
   showPvpMatchOverlay({
     isWin: won,
-    eyebrow: "PVP ARENA · MATCH COMPLETE",
+    isBotMatch,
+    eyebrow: isBotMatch ? "SOLO AI SPARRING · MATCH COMPLETE" : "PVP ARENA · MATCH COMPLETE",
     title: won ? `VICTORY! ${winnerName} Wins!` : `DEFEATED — ${winnerName} Wins!`,
     summary: won
-      ? `You defeated ${oppName} (${mySc} - ${oppSc}) and earned +2 Soul Shards!`
+      ? isBotMatch
+        ? `You defeated ${oppName} (${mySc} - ${oppSc}) in Solo Sparring!`
+        : `You defeated ${oppName} (${mySc} - ${oppSc}) and earned +2 Soul Shards!`
       : `${oppName} claimed the arena (${mySc} - ${oppSc}).`,
     statsHtml: `
-      <div class="stat-pill"><span>YOUR SCORE</span><strong>${mySc}</strong></div>
-      <div class="stat-pill"><span>RIVAL SCORE</span><strong>${oppSc}</strong></div>
+      <div class="stat-pill"><span>SCORE</span><strong>${mySc} - ${oppSc}</strong></div>
+      <div class="stat-pill"><span>DAMAGE DEALT</span><strong>${dmgTotal.toLocaleString()}</strong></div>
+      <div class="stat-pill"><span>HEALING / LEECH</span><strong>${healTotal.toLocaleString()}</strong></div>
+      <div class="stat-pill"><span>CRITS LANDED</span><strong>${critsTotal.toLocaleString()}</strong></div>
       <div class="stat-pill"><span>ARENA</span><strong>${s.level.pvpMap?.name || "PvP"}</strong></div>
-      <div class="stat-pill"><span>PING</span><strong>${runtime.netPingMs ? Math.round(runtime.netPingMs) + " ms" : "--"}</strong></div>
+      <div class="stat-pill"><span>${isBotMatch ? "DIFFICULTY" : "PING"}</span><strong>${isBotMatch ? (s.pvpBotDifficulty || "hard").toUpperCase() : (runtime.netPingMs ? Math.round(runtime.netPingMs) + " ms" : "--")}</strong></div>
     `,
   });
 }

@@ -290,6 +290,7 @@ export class DungeonLightScene extends Phaser.Scene {
 
   private embers: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private burstEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private trailEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private propSparkEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private dustEmitter: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   private zoomTween: Phaser.Tweens.Tween | null = null;
@@ -412,10 +413,22 @@ export class DungeonLightScene extends Phaser.Scene {
       alpha: { start: 0.82, end: 0, ease: "Quad.Out" },
       lifespan: { min: 110, max: 210 },
       rotate: { min: 0, max: 360 },
+      maxParticles: 120,
       blendMode: "ADD",
       emitting: false,
     });
     this.burstEmitter.setDepth(6);
+
+    this.trailEmitter = this.add.particles(0, 0, "phaser_fx_spark", {
+      speed: { min: 6, max: 26 },
+      scale: { start: 0.9, end: 0.1 },
+      alpha: { start: 0.78, end: 0, ease: "Quad.Out" },
+      lifespan: { min: 140, max: 260 },
+      maxParticles: 180,
+      blendMode: "ADD",
+      emitting: false,
+    });
+    this.trailEmitter.setDepth(6);
 
     this.propSparkEmitter = this.add.particles(0, 0, "phaser_fx_spark", {
       lifespan: { min: 450, max: 850 },
@@ -452,30 +465,50 @@ export class DungeonLightScene extends Phaser.Scene {
           this.spawnPixelFlash(px, py, brightenHex(hex, 0.55), 0.9, 1.6, 110, false);
         }
       },
-      ring: (px, py, maxRadiusPx, color, durationSec = 0.35) => {
+      trail: (px, py, color, opts = {}) => {
+        if (!this.trailEmitter || !this.scene.isActive()) return;
+        const hex = parseCssColorToHex(color, 0xfde047);
+        const vx = opts.vx ?? 0;
+        const vy = opts.vy ?? 0;
+        const startScale = Math.max(0.45, (opts.size ?? 3) / 3.2);
+        this.trailEmitter.setConfig({
+          tint: [hex, brightenHex(hex, 0.35)],
+          lifespan: Math.max(90, opts.lifeMs ?? 220),
+          speedX: { min: vx - 14, max: vx + 14 },
+          speedY: { min: vy - 14, max: vy + 14 },
+          scale: { start: startScale, end: 0.1 },
+        });
+        this.trailEmitter.explode(Math.min(4, Math.max(1, opts.count ?? 1)), px, py);
+      },
+      ring: (px, py, maxRadiusPx, color, durationSec = 0.35, delaySec = 0) => {
         if (!this.scene.isActive()) return;
         const hex = parseCssColorToHex(color, 0x7dd3fc);
+        const delayMs = Math.max(0, Math.round((delaySec || 0) * 1000));
         const ring = this.add
           .image(px, py, "phaser_fx_ring")
           .setScale(0.15)
           .setTint(hex)
-          .setAlpha(0.32)
+          .setAlpha(delayMs > 0 ? 0 : 0.32)
           .setDepth(6)
           .setBlendMode(Phaser.BlendModes.ADD);
         this.tweens.add({
           targets: ring,
           scale: Math.max(0.25, (maxRadiusPx * 2) / 128),
           alpha: 0,
+          delay: delayMs,
           duration: Math.max(120, Math.round(durationSec * 1000)),
           ease: "Cubic.Out",
+          onStart: () => {
+            ring.setAlpha(0.36);
+            this.setPulseLight(px, py, hex, Math.max(110, maxRadiusPx * 1.4), 1.45, Math.max(160, Math.round(durationSec * 900)));
+            if (maxRadiusPx >= 36) {
+              const bloomMs = Math.max(200, Math.round(durationSec * 800));
+              this.pulseBloom(Math.min(1.05, 0.58 + maxRadiusPx / 320), bloomMs);
+              this.spawnGlowHalo(px, py, hex, 0.25, Math.max(0.85, maxRadiusPx / 52), 0.16, Math.max(160, Math.round(durationSec * 750)));
+            }
+          },
           onComplete: () => ring.destroy(),
         });
-        this.setPulseLight(px, py, hex, Math.max(110, maxRadiusPx * 1.4), 1.45, Math.max(160, Math.round(durationSec * 900)));
-        if (maxRadiusPx >= 36) {
-          const bloomMs = Math.max(200, Math.round(durationSec * 800));
-          this.pulseBloom(Math.min(1.05, 0.58 + maxRadiusPx / 320), bloomMs);
-          this.spawnGlowHalo(px, py, hex, 0.25, Math.max(0.85, maxRadiusPx / 52), 0.16, Math.max(160, Math.round(durationSec * 750)));
-        }
       },
       flash: (color = 0xffffff, durationMs = 140, alpha = 0.25) => {
         if (!this.scene.isActive()) return;

@@ -1,6 +1,12 @@
 export interface PhaserFxBridge {
   burst: (px: number, py: number, color: string, count: number, speedScale?: number) => void;
-  ring: (px: number, py: number, maxRadiusPx: number, color: string, durationSec?: number) => void;
+  trail: (
+    px: number,
+    py: number,
+    color: string,
+    opts?: { vx?: number; vy?: number; size?: number; lifeMs?: number; count?: number }
+  ) => void;
+  ring: (px: number, py: number, maxRadiusPx: number, color: string, durationSec?: number, delaySec?: number) => void;
   flash: (color?: number, durationMs?: number, alpha?: number) => void;
   pulseBloom: (strength?: number, durationMs?: number) => void;
   bossSpawn: (px: number, py: number, color?: string) => void;

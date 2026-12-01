@@ -248,6 +248,9 @@ export function healPlayer(amount, sourceLabel = null) {
   p.hp = Math.min(stats.maxHp, p.hp + finalHeal);
   const gained = Math.max(0, Math.round(p.hp - before));
   if (gained > 0) {
+    if (s.isPvp && s.pvpStats) {
+      s.pvpStats.healingDone = (s.pvpStats.healingDone || 0) + gained;
+    }
     addFloat(p.x, p.y - 0.35, `+${gained} HP`, "#4ade80");
     if (sourceLabel) addLog(`${sourceLabel} (+${gained} HP).`, "heal");
     const now = performance.now();

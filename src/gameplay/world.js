@@ -28,6 +28,7 @@ import {
   spawnBurst,
   spawnGroundDecal,
   spawnRing,
+  spawnTrail,
   spawnVfxAnim,
   TILE_SIZE,
   touchAim,
@@ -1201,16 +1202,12 @@ export function updateSimulation(dt) {
     if (Math.random() < 0.55) {
       const ang = Math.random() * Math.PI * 2;
       const rad = 10 + Math.random() * 24;
-      s.particles.push({
-        x: p.x * TILE_SIZE + Math.cos(ang) * rad,
-        y: p.y * TILE_SIZE + Math.sin(ang) * rad - 10,
-        vx: -Math.cos(ang) * 18,
-        vy: -24 - Math.random() * 18,
-        color: isEclipse ? (Math.random() < 0.5 ? "#f43f5e" : "#be123c") : (Math.random() < 0.5 ? "#fde047" : "#f59e0b"),
-        size: 3,
-        life: 0.28,
-        maxLife: 0.28,
-      });
+      spawnTrail(
+        p.x * TILE_SIZE + Math.cos(ang) * rad,
+        p.y * TILE_SIZE + Math.sin(ang) * rad - 10,
+        isEclipse ? (Math.random() < 0.5 ? "#f43f5e" : "#be123c") : (Math.random() < 0.5 ? "#fde047" : "#f59e0b"),
+        { vx: -Math.cos(ang) * 18, vy: -24 - Math.random() * 18, size: 3, life: 0.28 }
+      );
     }
     if (p.ultCharge.timer <= 0) {
       const { rankIdx, spell } = p.ultCharge;
@@ -1309,16 +1306,12 @@ export function updateSimulation(dt) {
     if (Math.random() < 0.7) {
       const ang = rc.angle + (Math.random() - 0.5) * 1.4;
       const distPx = 18 + Math.random() * 20;
-      s.particles.push({
-        x: p.x * TILE_SIZE + Math.cos(ang) * distPx,
-        y: p.y * TILE_SIZE + Math.sin(ang) * distPx,
-        vx: -Math.cos(ang) * 26,
-        vy: -Math.sin(ang) * 26,
-        color: Math.random() < 0.55 ? "#fb923c" : "#fde047",
-        size: 3,
-        life: 0.22,
-        maxLife: 0.22,
-      });
+      spawnTrail(
+        p.x * TILE_SIZE + Math.cos(ang) * distPx,
+        p.y * TILE_SIZE + Math.sin(ang) * distPx,
+        Math.random() < 0.55 ? "#fb923c" : "#fde047",
+        { vx: -Math.cos(ang) * 26, vy: -Math.sin(ang) * 26, size: 3, life: 0.22 }
+      );
     }
     if (rc.timer <= 0) {
       p.radiantCharge = null;
@@ -1432,18 +1425,12 @@ export function updateSimulation(dt) {
 
       s.afterimages.push({ x: p.x, y: p.y, facingLeft: p.facingLeft, frame: runtime.animFrame, life: 0.2, maxLife: 0.2 });
       if (s.afterimages.length > 10) s.afterimages.shift();
-      for (let k = 0; k < 2; k++) {
-        s.particles.push({
-          x: p.x * TILE_SIZE + (Math.random() - 0.5) * 12,
-          y: p.y * TILE_SIZE + (Math.random() - 0.5) * 12,
-          vx: -vc.dirX * 55 + (Math.random() - 0.5) * 28,
-          vy: -vc.dirY * 55 + (Math.random() - 0.5) * 28,
-          color: Math.random() < 0.55 ? "#38bdf8" : "#facc15",
-          size: 3.5,
-          life: 0.24,
-          maxLife: 0.24,
-        });
-      }
+      spawnTrail(
+        p.x * TILE_SIZE,
+        p.y * TILE_SIZE,
+        Math.random() < 0.55 ? "#38bdf8" : "#facc15",
+        { vx: -vc.dirX * 55, vy: -vc.dirY * 55, size: 3.5, life: 0.24, count: 2 }
+      );
 
       const headTipX = p.x + vc.dirX * 1.15;
       const headTipY = p.y + vc.dirY * 1.15;
@@ -1518,16 +1505,12 @@ export function updateSimulation(dt) {
     }
 
     if (Math.random() < 0.6) {
-      s.particles.push({
-        x: p.x * TILE_SIZE + (Math.random() - 0.5) * 14,
-        y: p.y * TILE_SIZE - p.z * 0.65,
-        vx: (Math.random() - 0.5) * 24,
-        vy: 18 + Math.random() * 24,
-        color: Math.random() < 0.5 ? "#fde047" : "#f97316",
-        size: 3,
-        life: 0.24,
-        maxLife: 0.24,
-      });
+      spawnTrail(
+        p.x * TILE_SIZE + (Math.random() - 0.5) * 14,
+        p.y * TILE_SIZE - p.z * 0.65,
+        Math.random() < 0.5 ? "#fde047" : "#f97316",
+        { vx: 0, vy: 28, size: 3, life: 0.24 }
+      );
     }
 
     if (t >= 1) {
@@ -1649,16 +1632,14 @@ export function updateSimulation(dt) {
       p.dustTimer += dt;
       if (p.dustTimer >= 0.12) {
         p.dustTimer = 0;
-        s.particles.push({
-          x: p.x * TILE_SIZE + (Math.random() - 0.5) * 8,
-          y: p.y * TILE_SIZE + 10,
-          vx: (Math.random() - 0.5) * 14,
-          vy: -8 - Math.random() * 10,
-          color: "rgba(148, 163, 184, 0.7)",
-          size: 3,
-          life: 0.25,
-          maxLife: 0.25,
-        });
+        if (typeof window === "undefined" || !window.__phaserWorldActive) {
+          spawnTrail(
+            p.x * TILE_SIZE + (Math.random() - 0.5) * 8,
+            p.y * TILE_SIZE + 10,
+            "#94a3b8",
+            { vx: 0, vy: -12, size: 3, life: 0.25 }
+          );
+        }
       }
     } else {
       p.vx = 0;
@@ -1937,11 +1918,7 @@ export function updateSimulation(dt) {
     if (pr.rehitCd > 0) pr.rehitCd = Math.max(0, pr.rehitCd - dt);
 
     if (Math.random() < 0.65) {
-      s.particles.push({
-        x: pr.x * TILE_SIZE, y: pr.y * TILE_SIZE,
-        vx: (Math.random() - 0.5) * 18, vy: (Math.random() - 0.5) * 18,
-        color: pr.color, size: 3, life: 0.2, maxLife: 0.2,
-      });
+      spawnTrail(pr.x * TILE_SIZE, pr.y * TILE_SIZE, pr.color, { size: 3, life: 0.2 });
     }
 
     const tx = Math.floor(pr.x);
@@ -2027,7 +2004,8 @@ export function updateSimulation(dt) {
 
     if (pr.isEnemy) {
       if (!pr.isPvpVisual && Math.hypot(pr.x - p.x, pr.y - p.y) <= pr.radius + 0.3) {
-        hurtPlayer(pr.dmg, pr.sourceName || "Void Orb", pr.vx * 0.4, pr.vy * 0.4);
+        if (typeof pr.onPvpHit === "function") pr.onPvpHit(pr);
+        else hurtPlayer(pr.dmg, pr.sourceName || "Void Orb", pr.vx * 0.4, pr.vy * 0.4);
         s.projectiles.splice(i, 1);
       } else if (pr.isPvpVisual && Math.hypot(pr.x - p.x, pr.y - p.y) <= pr.radius + 0.3) {
         if (pr.isFrostLance) spawnVfxAnim(pr.x, pr.y, "vfx_frost_explosion", 84, 0.42);
@@ -2185,11 +2163,12 @@ export function updateSimulation(dt) {
         z.particleCd = 0.08;
         const ang = Math.random() * Math.PI * 2;
         const dist = Math.sqrt(Math.random()) * z.radius * TILE_SIZE;
-        s.particles.push({
-          x: z.x * TILE_SIZE + Math.cos(ang) * dist, y: z.y * TILE_SIZE + Math.sin(ang) * dist,
-          vx: (Math.random() - 0.5) * 14, vy: -14 - Math.random() * 14,
-          color: Math.random() < 0.5 ? "#bae6fd" : "#38bdf8", size: 2.8, life: 0.38, maxLife: 0.38,
-        });
+        spawnTrail(
+          z.x * TILE_SIZE + Math.cos(ang) * dist,
+          z.y * TILE_SIZE + Math.sin(ang) * dist,
+          Math.random() < 0.5 ? "#bae6fd" : "#38bdf8",
+          { vy: -20, size: 2.8, life: 0.38 }
+        );
       }
       if (!z.isVisualOnly) {
         for (const e of [...s.level.enemies]) {
@@ -2597,7 +2576,7 @@ export function updateSimulation(dt) {
           anchorX: 0.78,
           anchorY: 0.53,
         });
-        s.particles.push({ x: fa.targetX, y: fa.targetY, vx: (Math.random() - 0.5) * 28, vy: (Math.random() - 0.5) * 28, color: "#fde047", size: 2.5, life: 0.18, maxLife: 0.18 });
+        spawnTrail(fa.targetX, fa.targetY, "#fde047", { size: 2.5, life: 0.18 });
         s.fallingArrows.splice(i, 1);
       }
     }

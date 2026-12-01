@@ -475,7 +475,8 @@
   color: #fde047;
 }
 
-.pvp-create-layout {
+.pvp-create-layout,
+.pvp-solo-layout {
   display: grid;
   grid-template-columns: minmax(230px, 5fr) 7fr;
   gap: 18px;
@@ -483,11 +484,44 @@
 }
 
 .pvp-create-settings,
+.pvp-solo-settings,
 .pvp-create-maps,
 .pvp-create-preset {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.pvp-solo-settings h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  color: #f8fafc;
+}
+
+.pvp-solo-settings .hint-text {
+  margin: 2px 0 0;
+}
+
+.pvp-solo-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pvp-solo-select {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: #0d121f;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pvp-solo-select:focus {
+  outline: none;
+  border-color: #facc15;
 }
 
 .pvp-create-preset-card {
@@ -1363,6 +1397,7 @@
 
 @media (max-width: 640px) {
   .pvp-create-layout,
+  .pvp-solo-layout,
   .pvp-map-grid,
   .pvp-hero-select-grid {
     grid-template-columns: 1fr;

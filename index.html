@@ -81,7 +81,8 @@
       <div id="pvp-match-stats" class="stat-grid"></div>
       <p id="pvp-match-countdown" class="pvp-match-countdown">Returning to PvP Lobby in 4s...</p>
       <div class="pvp-match-actions">
-        <button type="button" id="btn-pvp-match-lobby" class="btn btn-primary btn-lg medieval-btn">Go to PvP Lobby</button>
+        <button type="button" id="btn-pvp-match-rematch" class="btn btn-primary btn-lg medieval-btn">Instant Rematch</button>
+        <button type="button" id="btn-pvp-match-lobby" class="btn btn-secondary btn-lg medieval-btn">Go to PvP Lobby</button>
         <button type="button" id="btn-pvp-match-menu" class="btn btn-secondary btn-lg medieval-btn">Exit to Main Menu</button>
       </div>
     </div>
@@ -1337,6 +1338,9 @@
             <button type="button" id="btn-pvp-view-create" class="pvp-view-tab" role="tab" aria-selected="false">
               + Create Lobby
             </button>
+            <button type="button" id="btn-pvp-view-solo" class="pvp-view-tab" role="tab" aria-selected="false">
+              🤖 Solo vs AI
+            </button>
           </div>
         </div>
 
@@ -1441,6 +1445,69 @@
                   <div class="pvp-vs-card-actions">
                     <button type="button" id="btn-pvp-preset-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Class</button>
                     <button type="button" id="btn-pvp-preset-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Skills (3+1)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 3: SOLO VS AI -->
+          <section id="pvp-view-solo" class="pvp-tab-view" aria-label="Solo AI Sparring" hidden>
+            <div class="pvp-solo-layout">
+              <div class="pvp-solo-settings">
+                <div>
+                  <h2>Solo AI Sparring (Offline)</h2>
+                  <p class="hint-text">Practice 1v1 matchups &amp; test skill loadouts against a tactical AI rival — no server needed.</p>
+                </div>
+                <div class="pvp-solo-controls">
+                  <div class="pvp-field">
+                    <label for="pvp-bot-class">AI Opponent Class</label>
+                    <select id="pvp-bot-class" class="pvp-solo-select">
+                      <option value="random">Random Hero Class</option>
+                      <option value="mage">Arcane Archmage</option>
+                      <option value="gilded">Gilded Knight</option>
+                      <option value="ranger">Sylvan Ranger</option>
+                      <option value="reaver">Crimson Reaver</option>
+                    </select>
+                  </div>
+                  <div class="pvp-field">
+                    <label for="pvp-bot-difficulty">AI Difficulty</label>
+                    <select id="pvp-bot-difficulty" class="pvp-solo-select">
+                      <option value="normal">Normal (Warmup)</option>
+                      <option value="hard" selected>Hard (Tactical)</option>
+                      <option value="nightmare">Nightmare (Relentless)</option>
+                    </select>
+                  </div>
+                  <div class="pvp-field">
+                    <label for="pvp-bot-map">Arena Map</label>
+                    <select id="pvp-bot-map" class="pvp-solo-select">
+                      <option value="0">Goblin Catacombs Pit</option>
+                      <option value="1">Sunken Foundry Bridge</option>
+                      <option value="2">Abyssal Sanctum</option>
+                      <option value="3">Bloodmoon Arena</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" id="btn-pvp-start-solo" class="btn btn-primary btn-lg medieval-btn">Start Solo Duel</button>
+              </div>
+
+              <div class="pvp-create-preset">
+                <div class="pvp-view-head">
+                  <h2>Your Sparring Hero</h2>
+                  <span class="hint-text">Uses your saved PvP preset</span>
+                </div>
+                <div class="pvp-create-preset-card">
+                  <div class="pvp-room-fighter">
+                    <canvas id="pvp-solo-preset-sprite" class="pvp-vs-sprite" width="52" height="52" aria-hidden="true"></canvas>
+                    <div class="pvp-vs-fighter-meta">
+                      <strong id="pvp-solo-preset-hero-name">Arcane Archmage</strong>
+                      <span id="pvp-solo-preset-hero-role" class="pvp-hero-role">Astral Sorcerer</span>
+                    </div>
+                  </div>
+                  <div id="pvp-solo-preset-skills" class="pvp-vs-skills"></div>
+                  <div class="pvp-vs-card-actions">
+                    <button type="button" id="btn-pvp-solo-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Class</button>
+                    <button type="button" id="btn-pvp-solo-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Skills (3+1)</button>
                   </div>
                 </div>
               </div>

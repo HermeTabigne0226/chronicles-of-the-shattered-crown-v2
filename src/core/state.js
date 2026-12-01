@@ -551,11 +551,40 @@ export function spawnBurst(tx, ty, color, count = 10, speedScale = 1) {
   }
 }
 
+export function spawnTrail(px, py, color, { vx = 0, vy = 0, size = 3, life = 0.24, count = 1 } = {}) {
+  const s = runtime.state;
+  if (!s) return;
+  const q = runtime.meta.settings?.graphicsQuality || "high";
+  if (q === "low" && Math.random() > 0.35) return;
+  if (q === "medium" && Math.random() > 0.65) return;
+  if (typeof window !== "undefined" && window.__phaserFx?.trail) {
+    window.__phaserFx.trail(px, py, color, { vx, vy, size, lifeMs: Math.round(life * 1000), count });
+    return;
+  }
+  const maxParticles = q === "low" ? 28 : q === "medium" ? 52 : 80;
+  if (s.particles.length >= maxParticles) {
+    s.particles.splice(0, s.particles.length - maxParticles + Math.min(count, 8));
+  }
+  for (let i = 0; i < count; i++) {
+    s.particles.push({
+      x: px,
+      y: py,
+      vx: vx + (Math.random() - 0.5) * 18,
+      vy: vy + (Math.random() - 0.5) * 18,
+      color,
+      size,
+      life,
+      maxLife: life,
+    });
+  }
+}
+
 export function spawnRing(tx, ty, maxRadiusPx, color, duration = 0.35, { delay = 0, lineWidth = 2.5 } = {}) {
   const s = runtime.state;
   if (!s) return;
-  if (typeof window !== "undefined" && window.__phaserFx && delay <= 0) {
-    window.__phaserFx.ring(tx * TILE_SIZE, ty * TILE_SIZE, maxRadiusPx, color, duration);
+  if (typeof window !== "undefined" && window.__phaserFx?.ring) {
+    window.__phaserFx.ring(tx * TILE_SIZE, ty * TILE_SIZE, maxRadiusPx, color, duration, delay);
+    return;
   }
   if (s.rings.length >= 30) s.rings.shift();
   s.rings.push({

@@ -21,6 +21,7 @@ import {
   pvpNet,
   setPvpMode,
   setSavedLanUrl,
+  startSoloPvpBotMatch,
 } from "./pvp.js";
 import { runtime } from "../core/state.js";
 
@@ -33,7 +34,7 @@ function escapeHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
-export function openPvpDialog() {
+export function openPvpDialog(initialView = null) {
   const dlg = document.getElementById("pvp-dialog");
   if (!dlg) return;
 
@@ -41,8 +42,10 @@ export function openPvpDialog() {
   const modeLanBtn = document.getElementById("btn-pvp-mode-lan");
   const viewJoinBtn = document.getElementById("btn-pvp-view-join");
   const viewCreateBtn = document.getElementById("btn-pvp-view-create");
+  const viewSoloBtn = document.getElementById("btn-pvp-view-solo");
   const viewJoinSec = document.getElementById("pvp-view-join");
   const viewCreateSec = document.getElementById("pvp-view-create");
+  const viewSoloSec = document.getElementById("pvp-view-solo");
   const connShell = document.getElementById("pvp-connection-shell");
   const netBar = document.getElementById("pvp-network-bar");
   const lanPanel = document.getElementById("pvp-lan-panel");
@@ -152,7 +155,7 @@ export function openPvpDialog() {
   let pvpLoadout = [...prefs.loadout];
   let readyState = false;
   let activeMode = getPvpMode();
-  let activeView = openPvpDialog._activeView || "join";
+  let activeView = initialView || openPvpDialog._activeView || "join";
   let lanRole = "join";
   let activeLanHostIp = "";
   let previewAnimFrame = 0;
@@ -290,21 +293,22 @@ export function openPvpDialog() {
   syncHeroNameHighlight();
 
   function renderCreateHeroPreset() {
-    const nameEl = document.getElementById("pvp-preset-hero-name");
-    const roleEl = document.getElementById("pvp-preset-hero-role");
-    const skillsEl = document.getElementById("pvp-preset-skills");
     const cls = HERO_CLASSES[pvpHeroClass] || HERO_CLASSES.mage;
-    if (nameEl) nameEl.textContent = cls.name;
-    if (roleEl) roleEl.textContent = cls.role || "PvP Fighter";
-    if (skillsEl) {
-      skillsEl.innerHTML = pvpLoadout
-        .map((id) => SPELLS.find((sp) => sp.id === id))
-        .filter(Boolean)
-        .map(
-          (sp) =>
-            `<div class="pvp-vs-skill-chip${sp.isUltimate ? " ult" : ""}" title="${escapeHtml(sp.name)}: ${escapeHtml(sp.desc)}"><img src="${sp.icon}" alt="" /><span>${escapeHtml(sp.name)}</span></div>`
-        )
-        .join("");
+    const skillsHtml = pvpLoadout
+      .map((id) => SPELLS.find((sp) => sp.id === id))
+      .filter(Boolean)
+      .map(
+        (sp) =>
+          `<div class="pvp-vs-skill-chip${sp.isUltimate ? " ult" : ""}" title="${escapeHtml(sp.name)}: ${escapeHtml(sp.desc)}"><img src="${sp.icon}" alt="" /><span>${escapeHtml(sp.name)}</span></div>`
+      )
+      .join("");
+    for (const prefix of ["pvp-preset", "pvp-solo-preset"]) {
+      const nameEl = document.getElementById(`${prefix}-hero-name`);
+      const roleEl = document.getElementById(`${prefix}-hero-role`);
+      const skillsEl = document.getElementById(`${prefix}-skills`);
+      if (nameEl) nameEl.textContent = cls.name;
+      if (roleEl) roleEl.textContent = cls.role || "PvP Fighter";
+      if (skillsEl) skillsEl.innerHTML = skillsHtml;
     }
   }
 
@@ -353,8 +357,8 @@ export function openPvpDialog() {
           ctx.restore();
         }
       }
-    } else if (activeView === "create") {
-      const cvs = document.getElementById("pvp-preset-sprite");
+    } else if (activeView === "create" || activeView === "solo") {
+      const cvs = document.getElementById(activeView === "solo" ? "pvp-solo-preset-sprite" : "pvp-preset-sprite");
       const ctx = cvs?.getContext("2d");
       if (ctx) {
         ctx.clearRect(0, 0, cvs.width, cvs.height);
@@ -563,20 +567,36 @@ export function openPvpDialog() {
     if (roomView) roomView.hidden = !inRoom;
     if (windowFooterEl) windowFooterEl.hidden = inRoom;
 
+    const isJoinView = activeView === "join";
     const isCreateView = activeView === "create";
+    const isSoloView = activeView === "solo";
     if (viewJoinBtn) {
-      viewJoinBtn.classList.toggle("active", !isCreateView);
-      viewJoinBtn.setAttribute("aria-selected", String(!isCreateView));
+      viewJoinBtn.classList.toggle("active", isJoinView);
+      viewJoinBtn.setAttribute("aria-selected", String(isJoinView));
     }
     if (viewCreateBtn) {
       viewCreateBtn.classList.toggle("active", isCreateView);
       viewCreateBtn.setAttribute("aria-selected", String(isCreateView));
     }
-    if (viewJoinSec) viewJoinSec.hidden = isCreateView;
+    if (viewSoloBtn) {
+      viewSoloBtn.classList.toggle("active", isSoloView);
+      viewSoloBtn.setAttribute("aria-selected", String(isSoloView));
+    }
+    if (viewJoinSec) viewJoinSec.hidden = !isJoinView;
     if (viewCreateSec) viewCreateSec.hidden = !isCreateView;
+    if (viewSoloSec) viewSoloSec.hidden = !isSoloView;
 
     if (!inRoom && windowFooterEl) {
-      if (isCreateView) {
+      if (isSoloView) {
+        const clsName = HERO_CLASSES[pvpHeroClass]?.name || "Hero";
+        if (footerHintEl) {
+          footerHintEl.textContent = `Offline Solo Sparring as ${clsName} (works without server)`;
+        }
+        if (footerCtaBtn) {
+          footerCtaBtn.textContent = "Start Solo Duel";
+          footerCtaBtn.disabled = false;
+        }
+      } else if (isCreateView) {
         const clsName = HERO_CLASSES[pvpHeroClass]?.name || "Hero";
         if (footerHintEl) {
           footerHintEl.textContent = `Ready to host as ${clsName} (${activeMode === "lan" ? "LAN" : "Online"})`;
@@ -589,7 +609,7 @@ export function openPvpDialog() {
         if (footerHintEl) {
           footerHintEl.textContent = pvpNet.connected
             ? "Select a room above to join, or host your own match."
-            : "Connect to a server above, or switch to Create Lobby.";
+            : "Connect to a server above, or play Solo vs AI offline.";
         }
         if (footerCtaBtn) {
           footerCtaBtn.textContent = "+ Create Lobby";
@@ -959,6 +979,14 @@ export function openPvpDialog() {
       renderPvpUI();
     };
   }
+  if (viewSoloBtn) {
+    viewSoloBtn.onclick = () => {
+      if (activeView === "solo") return;
+      activeView = "solo";
+      openPvpDialog._activeView = activeView;
+      renderPvpUI();
+    };
+  }
   if (lanRoleJoinBtn) {
     lanRoleJoinBtn.onclick = () => {
       if (lanRole === "join") return;
@@ -976,10 +1004,32 @@ export function openPvpDialog() {
   if (searchLobbyInput) {
     searchLobbyInput.oninput = () => renderPvpUI();
   }
+  const launchSoloDuel = () => {
+    const fighterName = getFighterName() || (HERO_CLASSES[pvpHeroClass]?.name || "Challenger");
+    if (heroNameInput && !heroNameInput.value.trim()) heroNameInput.value = fighterName;
+    try { localStorage.setItem(PVP_NAME_KEY, fighterName); } catch {}
+    savePvpPreset();
+    const botClass = document.getElementById("pvp-bot-class")?.value || "random";
+    const difficulty = document.getElementById("pvp-bot-difficulty")?.value || "hard";
+    const mapId = Number(document.getElementById("pvp-bot-map")?.value || 0);
+    startSoloPvpBotMatch({
+      heroName: fighterName,
+      heroClass: pvpHeroClass,
+      loadout: pvpLoadout,
+      botClass,
+      difficulty,
+      mapId,
+    });
+  };
+  document.getElementById("btn-pvp-start-solo")?.addEventListener("click", launchSoloDuel);
+
   if (footerCtaBtn) {
     footerCtaBtn.onclick = () => {
-      if (activeView === "join") {
+      if (activeView === "solo") {
+        launchSoloDuel();
+      } else if (activeView === "join") {
         activeView = "create";
+        openPvpDialog._activeView = activeView;
         renderPvpUI();
       } else {
         createBtn?.click();
@@ -1196,8 +1246,12 @@ export function openPvpDialog() {
   }
   const presetHeroBtn = document.getElementById("btn-pvp-preset-hero");
   const presetSkillsBtn = document.getElementById("btn-pvp-preset-skills");
+  const soloHeroBtn = document.getElementById("btn-pvp-solo-hero");
+  const soloSkillsBtn = document.getElementById("btn-pvp-solo-skills");
   if (presetHeroBtn) presetHeroBtn.onclick = openHeroPickerFromLobby;
   if (presetSkillsBtn) presetSkillsBtn.onclick = openSkillPickerFromLobby;
+  if (soloHeroBtn) soloHeroBtn.onclick = openHeroPickerFromLobby;
+  if (soloSkillsBtn) soloSkillsBtn.onclick = openSkillPickerFromLobby;
   if (loadoutBtn) loadoutBtn.onclick = openSkillPickerFromLobby;
 
   pvpHooks.onLobbyStateChange = renderPvpUI;
