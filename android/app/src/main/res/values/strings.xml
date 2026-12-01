@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Chronicles of the Shattered Crown - v2 prototype</string>
+    <string name="title_activity_main">Chronicles of the Shattered Crown - v2 prototype</string>
+    <string name="package_name">com.shatteredcrown.rpg.v2</string>
+    <string name="custom_url_scheme">com.shatteredcrown.rpg.v2</string>
+</resources>
