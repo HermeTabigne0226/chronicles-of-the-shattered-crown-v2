@@ -2,19 +2,19 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
+const DIST = path.join(ROOT, "dist");
 const WWW = path.join(ROOT, "www");
 
 const ITEMS_TO_COPY = [
-  "index.html",
   "manifest.webmanifest",
   "sw.js",
   "styles",
-  "src",
   "assets/knob_sword.svg",
   "assets/knob_wand.svg",
   "assets/knob_arrow.svg",
   "assets/generated/game_logo.png",
   "assets/jan_gamedev_logo.jpg",
+  "assets/generated/dungeon_tiles.png",
   "assets/generated/act4_mirror_tiles.png",
   "assets/generated/skill_skyfall_judgment.jpg",
   "assets/generated/skill_radiant_cleave.png",
@@ -58,7 +58,11 @@ const ITEMS_TO_COPY = [
   "assets/generated/boss",
   "assets/generated/boss_act2",
   "assets/generated/enemies",
-  "spritecook-pixel-art-characters/gilded-knight/dash_sheet.png",
+  "assets/spritecook-game-asset-pack",
+  "assets/spritecook-inventory-icons",
+  "assets/spritecook-isometric-buildings",
+  "assets/spritecook-pixel-art-characters",
+  "assets/spritecook-spell-icon-set",
   "assets/generated/hero_icons",
   "assets/generated/slot_silhouettes",
   "assets/generated/npc_icons",
@@ -111,12 +115,38 @@ function copyRecursive(src, dest) {
 }
 
 fs.mkdirSync(WWW, { recursive: true });
+
+if (fs.existsSync(path.join(DIST, "index.html"))) {
+  const wwwSrc = path.join(WWW, "src");
+  if (fs.existsSync(wwwSrc)) {
+    fs.rmSync(wwwSrc, { recursive: true, force: true });
+  }
+  const wwwAssets = path.join(WWW, "assets");
+  if (fs.existsSync(wwwAssets)) {
+    for (const entry of fs.readdirSync(wwwAssets)) {
+      if (/^index-[A-Za-z0-9_-]+\.(js|css)$/.test(entry)) {
+        fs.unlinkSync(path.join(wwwAssets, entry));
+      }
+    }
+  }
+  copyRecursive(DIST, WWW);
+} else {
+  console.warn("Warning: dist/index.html not found — run `npm run build` first before `npm run sync`.");
+}
+
+for (const entry of fs.readdirSync(WWW)) {
+  if (entry.startsWith("spritecook-")) {
+    fs.rmSync(path.join(WWW, entry), { recursive: true, force: true });
+  }
+}
+
 const wwwNewAudio = path.join(WWW, "assets/audio/new audio");
 if (fs.existsSync(wwwNewAudio)) {
   for (const entry of fs.readdirSync(wwwNewAudio)) {
     if (entry.endsWith(".wav")) fs.unlinkSync(path.join(wwwNewAudio, entry));
   }
 }
+
 for (const rel of ITEMS_TO_COPY) {
   const srcPath = path.join(ROOT, rel);
   const destPath = path.join(WWW, rel);
@@ -125,4 +155,4 @@ for (const rel of ITEMS_TO_COPY) {
   }
 }
 
-console.log("Synced web source and new runtime assets to www/");
+console.log("Synced Vite build and runtime assets to www/");

@@ -1,4 +1,7 @@
 node_modules/
+dist/
+.vite/
+trash/
 .vercel/
 .DS_Store
 Thumbs.db
@@ -6,7 +9,6 @@ Thumbs.db
 
 # Raw / unoptimized root asset packs (used runtime assets live inside www/)
 /assets/
-/spritecook-*/
 
 # Android generated build artifacts & copied assets
 /android/.gradle/

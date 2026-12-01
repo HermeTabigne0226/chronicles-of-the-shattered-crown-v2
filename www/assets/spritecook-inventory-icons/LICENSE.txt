@@ -1,0 +1,18 @@
+SpriteCook - Inventory Icons sample pack
+========================================
+
+These assets are released under Creative Commons Zero (CC0 1.0).
+You can copy, modify, and use them in commercial and non-commercial
+projects, with no attribution required.
+
+Full text: https://creativecommons.org/publicdomain/zero/1.0/
+
+Made with SpriteCook - https://www.spritecook.ai
+
+Contents
+--------
+16 pixel-art RPG inventory icons, each a transparent PNG at icon
+size: sword, shield, helmet, armour, axe, arrows, staff, health
+potion, mana potion, bag of gold, ring, scroll, leaf, bread, boot,
+and a stone cube. Drop them straight into an inventory grid, hotbar,
+or loot table.

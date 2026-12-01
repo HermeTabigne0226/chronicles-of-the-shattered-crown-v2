@@ -10,7 +10,7 @@ export function installDomStub() {
   // Treat src/*.js as ES modules even though root package.json is "type": "commonjs"
   registerHooks({
     load(url, context, nextLoad) {
-      if (url.startsWith("file:///") && /\/src\/[^/]+\.js$/.test(url)) {
+      if (url.startsWith("file:///") && /\/src\/.+\.js$/.test(url)) {
         return {
           format: "module",
           source: fs.readFileSync(fileURLToPath(url), "utf8"),

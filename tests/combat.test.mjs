@@ -4,8 +4,8 @@ import { installDomStub } from "./helpers/dom-stub.mjs";
 
 installDomStub();
 
-const { runtime } = await import("../src/state.js");
-const { damageEnemy, hurtPlayer, grantXP } = await import("../src/combat.js");
+const { runtime } = await import("../src/core/state.js");
+const { damageEnemy, hurtPlayer, grantXP } = await import("../src/gameplay/combat.js");
 
 function resetCombatState(playerOverrides = {}, stateOverrides = {}) {
   runtime.meta = {
@@ -189,7 +189,7 @@ describe("combat.js — Damage, Passives, Mitigation & Leveling", () => {
   });
 
   it("Crimson Reaver Sanguine Reap deals AoE damage and heals player", async () => {
-    const { castSpell } = await import("../src/combat.js");
+    const { castSpell } = await import("../src/gameplay/combat.js");
     runtime.state.player.heroClass = "reaver";
     runtime.state.player.hp = 50;
     runtime.state.player.maxHp = 100;
@@ -217,7 +217,7 @@ describe("combat.js — Damage, Passives, Mitigation & Leveling", () => {
   });
 
   it("Crimson Reaver Blood Magic consumes remaining MP + HP when out of MP", async () => {
-    const { castSpell } = await import("../src/combat.js");
+    const { castSpell } = await import("../src/gameplay/combat.js");
     runtime.state.player.heroClass = "reaver";
     runtime.state.player.hp = 60;
     runtime.state.player.maxHp = 100;

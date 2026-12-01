@@ -2741,47 +2741,157 @@ body.pvp-active .canvas-frame {
 }
 
 .boss-intro-overlay {
+  --boss-accent: #facc15;
   position: absolute;
   inset: 0;
-  background: rgba(6, 8, 13, 0.75);
+  background: radial-gradient(circle at 50% 44%, rgba(6, 8, 13, 0.08) 28%, rgba(6, 8, 13, 0.56) 100%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   z-index: 30;
   pointer-events: none;
+  overflow: hidden;
+}
+
+.boss-letterbox-top,
+.boss-letterbox-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(28px, 9.5vh, 62px);
+  background: linear-gradient(180deg, rgba(4, 6, 10, 0.96), rgba(8, 11, 18, 0.92));
+  z-index: 1;
+}
+
+.boss-letterbox-top {
+  top: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--boss-accent) 45%, transparent);
+  animation: bossLetterboxTopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.boss-letterbox-bottom {
+  bottom: 0;
+  border-top: 1px solid color-mix(in srgb, var(--boss-accent) 45%, transparent);
+  animation: bossLetterboxBottomIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .boss-intro-card {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  max-width: min(560px, calc(100% - 32px));
+  margin-top: auto;
+  margin-bottom: clamp(36px, 11.5vh, 78px);
   padding: 12px 18px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(30, 27, 56, 0.96), rgba(12, 14, 20, 0.96));
-  border: 2px solid #facc15;
-  box-shadow: 0 0 40px rgba(250, 204, 21, 0.35);
-  animation: bossCardIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: 12px;
+  background: linear-gradient(115deg, rgba(16, 19, 32, 0.94), rgba(9, 11, 18, 0.88));
+  border: 1.5px solid var(--boss-accent);
+  box-shadow:
+    0 12px 36px rgba(0, 0, 0, 0.65),
+    0 0 28px color-mix(in srgb, var(--boss-accent) 36%, transparent);
+  animation: bossCardSlashIn 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.boss-intro-card h2 {
-  margin: 4px 0 0;
-  font-size: 1.18rem;
-  color: #facc15;
-}
-
-#boss-intro-canvas {
-  width: 56px;
-  height: 56px;
-  image-rendering: pixelated;
-  background: #0b0e16;
+.boss-intro-portrait {
+  position: relative;
+  padding: 3px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  background: linear-gradient(135deg, var(--boss-accent), rgba(15, 23, 42, 0.8));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--boss-accent) 42%, transparent);
   flex-shrink: 0;
 }
 
-@keyframes bossCardIn {
-  0% { opacity: 0; transform: scale(0.82) translateY(16px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
+.boss-intro-meta {
+  min-width: 0;
+}
+
+.boss-intro-meta .eyebrow {
+  color: var(--boss-accent);
+  letter-spacing: 0.14em;
+  font-size: 0.68rem;
+}
+
+.boss-intro-card h2 {
+  margin: 2px 0 0;
+  font-size: 1.24rem;
+  letter-spacing: 0.02em;
+  color: #f8fafc;
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--boss-accent) 55%, transparent);
+}
+
+.boss-intro-quote {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  font-style: italic;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+
+.boss-intro-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.boss-trait-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+  background: color-mix(in srgb, var(--boss-accent) 18%, rgba(15, 23, 42, 0.85));
+  border: 1px solid color-mix(in srgb, var(--boss-accent) 55%, transparent);
+}
+
+#boss-intro-canvas {
+  display: block;
+  width: 62px;
+  height: 62px;
+  image-rendering: pixelated;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--boss-accent) 20%, #0b0e16), #07090f 85%);
+  border-radius: 8px;
+}
+
+@keyframes bossLetterboxTopIn {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes bossLetterboxBottomIn {
+  0% { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes bossCardSlashIn {
+  0% { opacity: 0; transform: translateX(-34px) skewX(-6deg) scale(0.92); }
+  100% { opacity: 1; transform: translateX(0) skewX(0deg) scale(1); }
+}
+
+@media (max-height: 460px) {
+  .boss-letterbox-top,
+  .boss-letterbox-bottom {
+    height: 24px;
+  }
+  .boss-intro-card {
+    gap: 10px;
+    margin-bottom: 28px;
+    padding: 8px 14px;
+  }
+  #boss-intro-canvas {
+    width: 48px;
+    height: 48px;
+  }
+  .boss-intro-card h2 {
+    font-size: 1.02rem;
+  }
+  .boss-intro-quote {
+    font-size: 0.72rem;
+  }
 }
 
 .btn.has-points {
@@ -3501,10 +3611,77 @@ body.pvp-active .canvas-frame {
   align-items: center;
   justify-content: center;
   padding: max(54px, calc(env(safe-area-inset-top) + 46px)) 16px max(62px, calc(env(safe-area-inset-bottom) + 52px));
-  background:
-    radial-gradient(circle at 50% 34%, rgba(234, 179, 8, 0.2) 0%, rgba(16, 12, 26, 0.78) 52%, rgba(7, 9, 14, 0.96) 100%),
-    linear-gradient(180deg, rgba(10, 12, 20, 0.58), rgba(7, 9, 14, 0.92)),
-    url("../spritecook-isometric-buildings/castle.webp") center / cover no-repeat;
+  background: #06080e;
+  overflow: hidden;
+}
+
+.menu-scene-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.menu-citadel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.menu-moon-glow {
+  animation: menuMoonPulse 7s ease-in-out infinite;
+  transform-origin: 720px 225px;
+}
+
+@keyframes menuMoonPulse {
+  0%, 100% { opacity: 0.84; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+
+.castle-window {
+  animation: menuTorchFlicker 3.6s ease-in-out infinite;
+}
+
+@keyframes menuTorchFlicker {
+  0%, 100% { opacity: 0.88; }
+  25% { opacity: 0.66; }
+  55% { opacity: 0.96; }
+  80% { opacity: 0.72; }
+}
+
+.menu-mist-band {
+  animation: menuMistDrift 16s ease-in-out infinite;
+}
+
+@keyframes menuMistDrift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(28px); }
+}
+
+.menu-bg-embers {
+  position: absolute;
+  inset: -40px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.72;
+  background-image:
+    radial-gradient(2px 2px at 14% 22%, rgba(253, 224, 71, 0.78), transparent),
+    radial-gradient(2px 2px at 28% 76%, rgba(251, 146, 60, 0.65), transparent),
+    radial-gradient(1.5px 1.5px at 42% 38%, rgba(254, 240, 138, 0.6), transparent),
+    radial-gradient(2px 2px at 64% 68%, rgba(192, 132, 252, 0.55), transparent),
+    radial-gradient(1.5px 1.5px at 78% 28%, rgba(253, 224, 71, 0.7), transparent),
+    radial-gradient(2px 2px at 88% 74%, rgba(56, 189, 248, 0.52), transparent),
+    radial-gradient(1.5px 1.5px at 54% 86%, rgba(251, 146, 60, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 22% 52%, rgba(253, 224, 71, 0.5), transparent);
+  background-size: 460px 360px;
+  animation: menuEmbersDrift 22s linear infinite;
+}
+
+@keyframes menuEmbersDrift {
+  0% { transform: translate3d(0, 18px, 0); }
+  50% { transform: translate3d(-12px, -14px, 0); }
+  100% { transform: translate3d(0, 18px, 0); }
 }
 
 .menu-outer-top-left {
@@ -3566,58 +3743,107 @@ body.pvp-active .canvas-frame {
   margin-left: auto;
 }
 
-.menu-card {
-  width: min(490px, calc(100vw - 28px));
-  max-height: calc(100dvh - 116px);
+.menu-title-stage {
+  position: relative;
+  z-index: 2;
+  width: min(440px, calc(100vw - 28px));
+  max-height: calc(100dvh - 108px);
   margin: auto;
-  background: linear-gradient(180deg, #1b1626 0%, #0d1018 100%);
-  border: 2px solid #9e7729;
-  border-radius: 16px;
+  padding: 18px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 35%, rgba(12, 14, 24, 0.8) 0%, rgba(8, 10, 18, 0.64) 72%, rgba(8, 10, 18, 0.42) 100%);
+  backdrop-filter: blur(5px);
+  border: 1px solid rgba(234, 179, 8, 0.32);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.78),
+    0 0 36px rgba(234, 179, 8, 0.12),
+    inset 0 1px 0 rgba(254, 240, 138, 0.18);
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+}
+
+.menu-crest-frame {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.24) 0%, rgba(28, 22, 44, 0.92) 72%);
+  border: 1.5px solid rgba(250, 204, 21, 0.76);
   box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.9),
-    0 0 40px rgba(234, 179, 8, 0.14),
-    inset 0 0 0 2px rgba(250, 204, 21, 0.18);
-}
-
-.menu-card .medieval-banner {
-  height: 132px;
-  background: radial-gradient(circle at center, #38234a 0%, #0d1018 85%);
-  border-bottom: 2px solid #9e7729;
-}
-
-.menu-card .bastion-img {
-  height: 132px;
-  opacity: 0.78;
-}
-
-.menu-card .medieval-overlay {
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 10px 18px;
-  background: linear-gradient(to top, rgba(11, 10, 16, 0.95) 8%, rgba(11, 10, 16, 0.42) 100%);
-}
-
-.menu-card .medieval-overlay h1 {
-  font-family: "Georgia", "Palatino Linotype", "Book Antiqua", serif;
-  font-size: clamp(0.96rem, 2.25vw, 1.2rem);
-  letter-spacing: 0.03em;
-  color: #fef3c7;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 18px rgba(234, 179, 8, 0.35);
-  margin: 2px 0 4px;
+    0 0 28px rgba(234, 179, 8, 0.38),
+    inset 0 0 14px rgba(250, 204, 21, 0.2);
+  flex-shrink: 0;
 }
 
 .menu-crest-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  border: 1.5px solid #facc15;
-  box-shadow: 0 0 20px rgba(234, 179, 8, 0.55);
-  margin-bottom: 2px;
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  border-radius: 12px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
+}
+
+.menu-main-title {
+  font-family: "Georgia", "Palatino Linotype", "Book Antiqua", serif;
+  font-size: clamp(1.18rem, 2.7vw, 1.62rem);
+  line-height: 1.18;
+  letter-spacing: 0.03em;
+  margin: 0;
+  color: #fef3c7;
+  background: linear-gradient(180deg, #fffbeb 0%, #fde68a 52%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.95));
+}
+
+.menu-title-divider {
+  width: min(260px, 78%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-title-divider span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(250, 204, 21, 0.75), transparent);
+}
+
+.menu-title-divider i {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.9);
+  flex-shrink: 0;
+}
+
+.menu-meta-pills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.menu-exit-status {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #fde68a;
+}
+
+.menu-exit-status:empty {
+  display: none;
 }
 
 .medieval-btn {
@@ -3692,31 +3918,18 @@ body.pvp-active .canvas-frame {
   50% { transform: translateY(-1.5px) scale(1.08); }
 }
 
-.menu-body {
-  padding: 14px 20px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.menu-card .story-lead {
-  font-size: 0.8rem;
-  line-height: 1.42;
-  text-align: center;
-  color: #cbd5e1;
-  margin: 0;
-}
-
 .menu-buttons {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 9px;
+  margin-top: 2px;
 }
 
 .menu-buttons .btn {
   justify-content: center;
   width: 100%;
-  min-block-size: 42px;
+  min-block-size: 44px;
 }
 
 .menu-buttons #menu-btn-resume,
@@ -3768,17 +3981,16 @@ body.pvp-active .canvas-frame {
 }
 
 .menu-version-badge {
-  position: absolute;
-  top: 10px;
-  right: 12px;
+  position: static;
   padding: 3px 9px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(250, 204, 21, 0.55);
   color: #fde047;
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 
 .menu-feature-box {
@@ -3974,43 +4186,49 @@ body.pvp-active .canvas-frame {
   flex-shrink: 0;
 }
 
-@media (max-width: 600px) {
-  .menu-body {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    padding: 12px 14px 14px;
+@media (max-width: 720px) {
+  .menu-title-stage {
+    width: min(400px, calc(100vw - 24px));
+    padding: 14px 16px 16px;
+    gap: 8px;
+  }
+  .menu-crest-frame {
+    width: 60px;
+    height: 60px;
+  }
+  .menu-crest-logo {
+    width: 46px;
+    height: 46px;
+  }
+  .menu-main-title {
+    font-size: 1.18rem;
   }
 }
 
 @media (max-height: 520px) {
   #main-menu {
-    padding: max(48px, calc(env(safe-area-inset-top) + 42px)) 14px max(54px, calc(env(safe-area-inset-bottom) + 46px));
+    padding: max(46px, calc(env(safe-area-inset-top) + 40px)) 12px max(50px, calc(env(safe-area-inset-bottom) + 44px));
   }
-  .menu-card {
-    width: min(420px, calc(100vw - 28px));
-    max-height: calc(100dvh - 102px);
+  .menu-title-stage {
+    width: min(390px, calc(100vw - 24px));
+    max-height: calc(100dvh - 96px);
+    padding: 10px 14px 12px;
+    gap: 6px;
   }
-  .menu-card .medieval-banner {
-    height: 92px;
-  }
-  .menu-card .bastion-img {
-    height: 92px;
-  }
-  .menu-card .medieval-overlay {
-    padding: 6px 14px;
-    gap: 1px;
+  .menu-crest-frame {
+    width: 44px;
+    height: 44px;
+    padding: 4px;
   }
   .menu-crest-logo {
-    width: 30px;
-    height: 30px;
-    margin-bottom: 1px;
+    width: 34px;
+    height: 34px;
   }
-  .menu-card .medieval-overlay .eyebrow {
-    font-size: 0.56rem;
+  .menu-main-title {
+    font-size: 1.02rem;
   }
-  .menu-card .medieval-overlay h1 {
-    font-size: 0.9rem;
-    margin: 1px 0 2px;
+  .menu-title-divider {
+    width: 66%;
   }
   .menu-records-strip {
     font-size: 0.6rem;
@@ -4020,32 +4238,15 @@ body.pvp-active .canvas-frame {
     font-size: 0.6rem;
     padding: 2px 7px;
   }
-  .menu-body {
-    padding: 8px 12px 10px;
-    gap: 8px;
-  }
-  .menu-col-primary,
-  .menu-col-info {
+  .menu-buttons {
     gap: 6px;
   }
-  .menu-card .story-lead {
-    font-size: 0.7rem;
-    line-height: 1.25;
+  .menu-buttons .btn {
+    min-block-size: 35px;
   }
   .medieval-btn {
     padding: 6px 10px;
     font-size: 0.72rem;
-  }
-  .menu-feature-box {
-    padding: 7px 9px;
-    gap: 5px;
-  }
-  .menu-hero-pill {
-    padding: 4px 5px;
-  }
-  .menu-highlights-grid {
-    font-size: 0.64rem;
-    gap: 2px 6px;
   }
   .menu-footer-credit {
     padding: 5px 8px;
@@ -4581,11 +4782,6 @@ body.pvp-active .canvas-frame {
   0%, 100% { transform: translateX(0); }
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
-}
-  background: rgba(250, 204, 21, 0.14);
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  color: #fde047;
-  font-size: 0.85rem;
 }
 
 .shop-status {

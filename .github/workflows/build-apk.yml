@@ -36,9 +36,11 @@ jobs:
             "$SDK_MGR" "platforms;android-36" "build-tools;35.0.0" || true
           fi
 
-      - name: Install dependencies and sync Capacitor
+      - name: Install dependencies, build Vite bundle, and sync Capacitor
         run: |
           npm ci
+          npm run build
+          npm run sync
           npx cap sync android
 
       - name: Build Debug APK & Optional Release AAB

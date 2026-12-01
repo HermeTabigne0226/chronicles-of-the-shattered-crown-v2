@@ -1,9 +1,13 @@
 {
   "name": "rpg-games",
-  "version": "1.4.1.1-beta",
+  "version": "1.4.2.0-beta",
   "description": "",
   "main": "sw.js",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "sync": "node scripts/sync-www.js",
     "serve": "node server.js",
     "test": "node scripts/check-syntax.js && node --test tests/*.test.mjs"
@@ -15,6 +19,11 @@
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
-    "@capacitor/core": "^8.6.3"
+    "@capacitor/core": "^8.6.3",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
   }
 }

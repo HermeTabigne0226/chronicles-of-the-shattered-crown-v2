@@ -11,8 +11,8 @@ const {
   getPlayerStats,
   isItemAllowedForClass,
   isBetterEquipmentItem,
-} = await import("../src/state.js");
-const { EQUIPMENT_SETS } = await import("../src/data.js");
+} = await import("../src/core/state.js");
+const { EQUIPMENT_SETS } = await import("../src/data/data.js");
 
 function makeTestPlayer(overrides = {}) {
   return {
