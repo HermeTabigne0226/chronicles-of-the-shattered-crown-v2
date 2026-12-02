@@ -618,7 +618,7 @@ function setupControls() {
     const refreshUpdBtn = document.getElementById("btn-update-refresh");
     const laterBtn = document.getElementById("btn-update-later");
 
-    let pendingApkUrl = "https://github.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/tag/latest-apk";
+    let pendingApkUrl = "https://github.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/download/latest-apk/Chronicles-of-the-Shattered-Crown.apk";
     let pendingWebReload = false;
 
     window.__onApkUpdateEvent = (ev) => {
