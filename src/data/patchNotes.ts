@@ -77,8 +77,11 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 export const PATCH_NOTES: PatchNoteEntry[] = [
   {
     version: "v.1.5.0",
-    title: "All-New Astral & Imperial Look, Skill Tester Sandbox & PvP Polish",
+    title: "Hook Wars Mode, Astral & Imperial UI, Skill Tester Sandbox & PvP Polish",
     notes: [
+      "New Multiplayer Mode — Hook Wars: Split-river 2.5D Hook Duel (Online, Wi-Fi LAN, and Solo vs Hook Bot) with selectable 1–5 min time limit (most hooks wins), 1.0s hook cooldown, 2.5s Dash cooldown, pull-along-chain physics, destructible cover crates, center River Runes (Haste, Long, Crimson), streak/distance callouts, and realistic hook & chain sprites.",
+      "Multiplayer Mode Carousel & LAN Fixes: Converted the Choose Mode hub into a smooth interactive carousel with arrow/dot navigation and enabled full LAN (Wi-Fi) hosting & joining for Hook Wars.",
+      "Boss Intro & Loading Screen Polish: Prevented bosses from acting during the loading screen and added cinematic boss introductions.",
       "All-New v1.5.0 Visual Refresh: Re-styled the Main Menu stage, crest halo, imperial buttons, frosted-glass HUD panels, skill bar glow, and PvP Arena cards in an Astral Obsidian & Imperial Gold palette.",
       "Skill Tester Sandbox: Added a solo sandbox in Arena -> Solo vs AI with instant entry, live Class & 3+1 Skill swapping, ⚡ No Cooldown mode, Idle Dummy / Active AI toggle, and live DPS readout.",
       "PvP & Visual Polish: Fixed Inferno Vortex multi-pulse hazard rendering, synced AI Meteor Strike landing & telegraph circle, updated Mana Shield to a crisp 0.72s cast hexagon flash, and updated Android APK download links to v2.",

@@ -32,6 +32,10 @@ interface BossLike {
 interface StateLike {
   floor?: number;
   isPvp?: boolean;
+  isCoopRaid?: boolean;
+  isHookWars?: boolean;
+  pvpOpponent?: { x: number; y: number; isDowned?: boolean } | null;
+  coopSeals?: { active?: boolean; spots?: Array<{ x: number; y: number }> } | null;
   bossFightStarted?: boolean;
   bossIntroTimer?: number;
   bossIntroDuration?: number;
@@ -46,6 +50,7 @@ interface StateLike {
     dashTimer?: number;
     chilled?: number;
     facingLeft?: boolean;
+    isDowned?: boolean;
     ultCharge?: { isEclipse?: boolean; timer?: number; duration?: number } | null;
   };
   projectiles?: MovingFxLike[];
@@ -53,6 +58,8 @@ interface StateLike {
   level?: {
     act?: { id?: number; tileSheet?: string; floorTileIdx?: number };
     pvpMap?: { id?: number };
+    isCoopSanctum?: boolean;
+    coopShrines?: Array<{ x: number; y: number; color?: string; cd?: number }>;
     mirrorFloorTileIdx?: number;
     isBossFloor?: boolean;
     rooms?: Array<{ x: number; y: number; w: number; h: number; cx?: number; cy?: number }>;
@@ -804,8 +811,12 @@ export class DungeonLightScene extends Phaser.Scene {
         }
         const isMob = typeof window !== "undefined" && window.innerWidth <= 900;
         this.cameras.main.setZoom(1 + (isMob ? 0.16 : 0.36) * blend);
-      } else if (this.cameras.main.zoom !== 1) {
-        this.cameras.main.setZoom(1);
+      } else {
+        const isSmallScreen = typeof window !== "undefined" && (window.innerWidth <= 1050 || window.innerHeight <= 620);
+        const targetZoom = state.isHookWars ? (isSmallScreen ? 1 : 0.9) : 1;
+        if (this.cameras.main.zoom !== targetZoom) {
+          this.cameras.main.setZoom(targetZoom);
+        }
       }
     }
     (runtime as { cameraZoom?: number }).cameraZoom = this.cameras.main.zoom;
@@ -817,12 +828,13 @@ export class DungeonLightScene extends Phaser.Scene {
 
     const lvl = state.level;
     const actId = lvl.act?.id ?? 1;
-    const themeKey = state.isPvp ? 10 + (lvl.pvpMap?.id ?? 0) : Math.min(4, Math.max(1, actId));
-    const atm = state.isPvp
+    const usePvpAtm = Boolean(state.isPvp && !lvl.isCoopSanctum);
+    const themeKey = usePvpAtm ? 10 + (lvl.pvpMap?.id ?? 0) : Math.min(4, Math.max(1, actId));
+    const atm = usePvpAtm
       ? (PVP_MAP_ATMOSPHERE[lvl.pvpMap?.id ?? 0] ?? PVP_MAP_ATMOSPHERE[0])
       : (ACT_ATMOSPHERE[Math.min(4, Math.max(1, actId))] ?? ACT_ATMOSPHERE[1]);
-    this.currentAmbientColor = atm.ambient;
-    this.currentTorchColor = atm.torchColor;
+    this.currentAmbientColor = state.isHookWars ? 0xf1f5f9 : atm.ambient;
+    this.currentTorchColor = state.isHookWars ? 0xfef08a : atm.torchColor;
 
     const cam = this.cameras.main;
     const camMovedForEmbers =
@@ -1591,6 +1603,48 @@ export class DungeonLightScene extends Phaser.Scene {
     }
 
     let fxIdx = 0;
+    if (state.isHookWars) {
+      const r0 = state.level?.rooms?.[0];
+      if (r0) {
+        const rx = ((r0.x + r0.w / 2) * TILE_SIZE);
+        for (const ryTile of [r0.y + 3, r0.y + Math.floor(r0.h / 2), r0.y + r0.h - 3]) {
+          if (fxIdx >= this.fxLights.length) break;
+          const light = this.fxLights[fxIdx++];
+          light.setPosition(rx, ryTile * TILE_SIZE);
+          light.setColor(0x38bdf8);
+          light.setRadius(210);
+          light.setIntensity(1.35 + Math.sin(time * 0.005 + ryTile) * 0.2);
+        }
+      }
+    }
+    if (state.isCoopRaid) {
+      for (const hero of [p, state.pvpOpponent]) {
+        if (!hero?.isDowned || fxIdx >= this.fxLights.length) continue;
+        const light = this.fxLights[fxIdx++];
+        light.setPosition(hero.x * TILE_SIZE, hero.y * TILE_SIZE);
+        light.setColor(0x4ade80);
+        light.setRadius(185);
+        light.setIntensity(2.1 + Math.sin(time * 0.014) * 0.55);
+      }
+      for (const sh of state.level?.coopShrines ?? []) {
+        if ((sh.cd ?? 0) > 0 || fxIdx >= this.fxLights.length) continue;
+        const light = this.fxLights[fxIdx++];
+        light.setPosition(sh.x * TILE_SIZE, sh.y * TILE_SIZE);
+        light.setColor(parseCssColorToHex(sh.color, 0xfbbf24));
+        light.setRadius(135);
+        light.setIntensity(1.25 + Math.sin(time * 0.008) * 0.25);
+      }
+      if (state.coopSeals?.active) {
+        for (const seal of state.coopSeals.spots ?? []) {
+          if (fxIdx >= this.fxLights.length) break;
+          const light = this.fxLights[fxIdx++];
+          light.setPosition(seal.x * TILE_SIZE, seal.y * TILE_SIZE);
+          light.setColor(0x38bdf8);
+          light.setRadius(150);
+          light.setIntensity(1.75 + Math.sin(time * 0.015) * 0.4);
+        }
+      }
+    }
     for (const proj of state.projectiles ?? []) {
       if (fxIdx >= this.fxLights.length) break;
       const light = this.fxLights[fxIdx++];

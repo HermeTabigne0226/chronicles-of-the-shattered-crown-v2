@@ -56,6 +56,15 @@ export const ASSET_MANIFEST = {
     reaver_attack: "assets/generated/reaver/reaver-sprites/4-frame/reaver_attack.png",
     reaver_dash: "assets/generated/reaver/reaver-sprites/4-frame/reaver_dash.png",
 
+    reaver_hook_idle: "assets/reaver-hook-sprites/reaver_hook_idle.png",
+    reaver_hook_walk: "assets/reaver-hook-sprites/reaver_hook_walk.png",
+    reaver_hook_cast: "assets/reaver-hook-sprites/reaver_hook_cast.png",
+    reaver_hook_head: "assets/reaver-hook-sprites/reaver_hook_realistic_head.png",
+    reaver_hook_spin: "assets/reaver-hook-sprites/reaver_hook_realistic_spin.png",
+    reaver_hook_clamp: "assets/reaver-hook-sprites/reaver_hook_realistic_clamp.png",
+    reaver_hook_chain: "assets/reaver-hook-sprites/reaver_hook_realistic_chain_tile.png",
+    reaver_hook_latch: "assets/reaver-hook-sprites/reaver_hook_realistic_splash.png",
+
     arrow_proj: "assets/generated/tiny-rpg/Arrow01(32x32).png",
 
     orc_idle: "assets/generated/tiny-rpg/Orc-Idle.png",

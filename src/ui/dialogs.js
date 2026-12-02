@@ -2588,7 +2588,7 @@ export function openLoadoutDialog(onConfirm, onBack, initialLoadout = null, hero
 }
 
 
-export { openPvpDialog } from "../pvp/pvpLobby.js";
+export { openMultiplayerHubDialog, openPvpDialog } from "../pvp/pvpLobby.js";
 
 // Wire hooks
 combatHooks.openSkillDialog = openSkillDialog;

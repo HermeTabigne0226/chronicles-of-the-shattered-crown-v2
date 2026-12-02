@@ -4,7 +4,9 @@ import { combatHooks, damageEnemy, getAimAngle, healPlayer, hurtPlayer, performM
 import { ACTS, createScaledScroll, DEFAULT_LOADOUT, ELITE_AFFIXES, getItemPrice, HERO_CLASSES, ITEMS, NPC_ENCOUNTERS, RELICS, SCROLL_IDS, SHRINE_ENCOUNTERS, SPELLS, rollEquipmentByFloor } from "../data/data.js";
 import { MAP_H, MAP_W, TILE, computeFOV, createScaledEnemy, generateFloor } from "./dungeon.js";
 import { checkBossSpotted, revealBossRoom, startBossMatch, updateBossPhase2Transition, updateEnemiesAndBosses } from "./enemyAI.js";
-import { applyIncomingPvpHit, broadcastPvpAction, notifyLocalPvpTimeout, spawnStormFieldPulseVfx, syncPvpIntroTimer, updatePvpFrame } from "../pvp/pvp.js";
+import { applyIncomingPvpHit, broadcastPvpAction, finishHookWarsByTime, notifyLocalPvpTimeout, pvpHooks, spawnStormFieldPulseVfx, syncPvpIntroTimer, updatePvpFrame } from "../pvp/pvp.js";
+
+pvpHooks.startBossMatch = startBossMatch;
 import {
   addFloat,
   addLog,
@@ -59,7 +61,7 @@ export function updateFOVIfNeeded(force = false) {
     s.lastFovTile.x = tx;
     s.lastFovTile.y = ty;
     const fovRadius = s.floor >= 13 ? 5 : 6;
-    computeFOV(s.level, tx, ty, fovRadius);
+    if (!s.isHookWars) computeFOV(s.level, tx, ty, fovRadius);
     if (s.level.isBossFloor && (s.bossFightStarted || isBossRoomUnlocked(s.level))) {
       revealBossRoom(s.level, true);
     }
@@ -1204,10 +1206,15 @@ export function updateSimulation(dt) {
   }
 
   if (s.isPvp && !s.pvpRoundEnded) {
-    s.pvpRoundTimer = Math.max(0, (s.pvpRoundTimer ?? 99) - dt);
-    if (s.pvpRoundTimer <= 0 && !s.pvpTimeoutSent) {
-      s.pvpTimeoutSent = true;
-      notifyLocalPvpTimeout();
+    if (s.isCoopRaid) {
+      s.coopElapsed = (s.coopElapsed || 0) + dt;
+    } else {
+      s.pvpRoundTimer = Math.max(0, (s.pvpRoundTimer ?? 99) - dt);
+      if (s.pvpRoundTimer <= 0 && !s.pvpTimeoutSent) {
+        s.pvpTimeoutSent = true;
+        if (s.isHookWars) finishHookWarsByTime();
+        else notifyLocalPvpTimeout();
+      }
     }
   }
 
@@ -1899,10 +1906,10 @@ export function updateSimulation(dt) {
         }
       }
     }
-  } else if ((p.stunTimer || 0) > 0 || (p.frozenTimer || 0) > 0) {
+  } else if (p.isDowned || (s.isHookWars && s.hookWarsInFlight) || (p.stunTimer || 0) > 0 || (p.frozenTimer || 0) > 0) {
     p.vx = 0;
     p.vy = 0;
-    if (p.animTimer <= 0) p.anim = "idle";
+    if (p.animTimer <= 0) p.anim = p.isDowned ? "death" : (s.isHookWars && s.hookWarsInFlight) ? "cast" : "idle";
   } else {
     let mx = touchMove.active ? touchMove.x : 0;
     let my = touchMove.active ? touchMove.y : 0;

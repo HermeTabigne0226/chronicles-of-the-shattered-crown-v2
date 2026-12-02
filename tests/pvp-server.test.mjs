@@ -188,4 +188,72 @@ describe("server.js — PvP Room Lifecycle & Hit Validation", () => {
       p2.close();
     }
   });
+
+  it("supports Co-op Boss Raid lobbies, downed sync without KO, boss relay, and raid victory", async () => {
+    const p1 = await makeWsClient(wsUrl);
+    const p2 = await makeWsClient(wsUrl);
+    try {
+
+      p1.send({
+        type: "create_lobby",
+        name: "Boss Raid Test",
+        mode: "coop",
+        coopBossId: "gauntlet",
+        mapId: 1,
+        heroName: "Aldric",
+        heroClass: "gilded",
+        appVersion: "v.1.5.0",
+        loadout: ["radiant_cleave", "bastion_aegis", "valiant_charge", "divine_cataclysm"],
+      });
+      const joined1 = await p1.waitFor((m) => m.type === "lobby_joined");
+      assert.equal(joined1.room.mode, "coop");
+      assert.equal(joined1.room.coopBossId, "gauntlet");
+
+      p2.send({
+        type: "join_lobby",
+        roomId: joined1.room.id,
+        heroName: "Lyra",
+        heroClass: "mage",
+        appVersion: "v.1.5.0",
+        loadout: ["arcane_bolt", "frost_nova", "mana_shield", "meteor_strike"],
+      });
+      await p2.waitFor((m) => m.type === "lobby_joined");
+
+      p1.send({ type: "update_player", ready: true });
+      p2.send({ type: "update_player", ready: true });
+      await p1.waitFor((m) => m.type === "lobby_update" && m.room.players.every((p) => p.ready));
+
+      p1.send({ type: "start_match" });
+      const start1 = await p1.waitFor((m) => m.type === "match_start");
+      const start2 = await p2.waitFor((m) => m.type === "match_start");
+      assert.equal(start1.room.mode, "coop");
+      assert.equal(start2.room.coopBossId, "gauntlet");
+
+      // Downed player hp:0 in coop must NOT trigger round_over/match_over
+      p2.send({ type: "pvp_sync", round: 1, x: 5, y: 5, hp: 0, isDowned: true });
+      const downedSync = await p1.waitFor((m) => m.type === "pvp_sync" && m.isDowned === true);
+      assert.equal(downedSync.hp, 0);
+
+      // Boss sync & Guest hit relay
+      p1.send({ type: "coop_boss_sync", bossId: "royal_goblin", bossIndex: 0, x: 10, y: 6, hp: 1800, maxHp: 1898 });
+      const bossSync = await p2.waitFor((m) => m.type === "coop_boss_sync");
+      assert.equal(bossSync.bossId, "royal_goblin");
+
+      p2.send({ type: "coop_boss_hit", dmg: 120, isCrit: true, source: "Arcane Bolt" });
+      const bossHit = await p1.waitFor((m) => m.type === "coop_boss_hit");
+      assert.equal(bossHit.dmg, 120);
+
+      // Revive relay & Raid victory
+      p1.send({ type: "coop_revive_complete" });
+      await p2.waitFor((m) => m.type === "coop_revive_complete");
+
+      p1.send({ type: "coop_raid_over", victory: true, bossesCleared: 4, totalBosses: 4, elapsedSec: 95 });
+      const over2 = await p2.waitFor((m) => m.type === "coop_raid_over");
+      assert.equal(over2.victory, true);
+      assert.equal(over2.bossesCleared, 4);
+    } finally {
+      p1.close();
+      p2.close();
+    }
+  });
 });

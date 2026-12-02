@@ -1,19 +1,22 @@
-const CACHE_NAME = "shattered-crown-v221-4886a6e2";
+const CACHE_NAME = "shattered-crown-v222-72eaef6e";
 
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./assets/abyssal_sanctum_arena_1795795331171-DjvHJd_R.jpg",
   "./assets/bag_of_gold-Ddq63T-w.png",
+  "./assets/crimson_courtyard_1795795340338-BuJdXs7L.jpg",
   "./assets/cube-BTk5iU-J.png",
   "./assets/dash_gilded-CvvrstNw.png",
   "./assets/dash_icon-vEzNvJ4H.png",
   "./assets/dash_mage-BLYRoKXA.png",
   "./assets/dash_ranger-DyBhHMzg.png",
   "./assets/game_logo-B_rJjVgK.png",
+  "./assets/goblin_catacombs_pit_1795795312387-BSk1DCNi.jpg",
   "./assets/health_potion-1Y8N7r3Y.png",
-  "./assets/index-BJwIseji.css",
-  "./assets/index-DsDCj3IS.js",
+  "./assets/index-CMNLGlHE.js",
+  "./assets/index-Q4g2q0AB.css",
   "./assets/jan_gamedev_logo-Dxt9jcSs.jpg",
   "./assets/joystick_base-2xU3nKIa.png",
   "./assets/joystick_knob-Dzk_2GAB.png",
@@ -49,6 +52,7 @@ const PRECACHE_URLS = [
   "./assets/skill_sovereign_grace-D1I1dfXN.png",
   "./assets/skill_thorn_salvo-BRzKJuV2.png",
   "./assets/skill_valiant_charge-BbupM_-o.png",
+  "./assets/sunken_foundry_crucible_1795795321692-BEOVfHBE.jpg",
   "./styles/main.css",
   "./styles/pvp.css",
   "./assets/knob_sword.svg",

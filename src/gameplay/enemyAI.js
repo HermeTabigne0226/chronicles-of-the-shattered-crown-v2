@@ -389,9 +389,24 @@ export function updateBossPhase2Transition(dt) {
   }
 }
 
+function pickCoopBossTarget(s, e) {
+  const localP = s.player;
+  const ally = s.pvpOpponent;
+  const localAlive = Boolean(localP && !localP.isDowned && localP.hp > 0);
+  const allyAlive = Boolean(ally && !ally.isDowned && ally.hp > 0);
+  if (localAlive && !allyAlive) return localP;
+  if (allyAlive && !localAlive) return ally;
+  if (localAlive && allyAlive) {
+    const dLocal = Math.hypot(localP.x - e.x, localP.y - e.y);
+    const dAlly = Math.hypot(ally.x - e.x, ally.y - e.y);
+    return dAlly < dLocal ? ally : localP;
+  }
+  return localP;
+}
+
 export function updateEnemiesAndBosses(dt) {
   const s = runtime.state;
-  const p = s.player;
+  const localPlayer = s.player;
   const rooms = s.level.rooms || [];
   const bossRoom = rooms[rooms.length - 1];
 
@@ -404,18 +419,30 @@ export function updateEnemiesAndBosses(dt) {
         sfx.nova();
         spawnBurst(hz.x, hz.y, hz.color, 18, 1.25);
         spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, hz.color, 0.35);
-        if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.radius) {
-          const ang = Math.atan2(p.y - hz.y, p.x - hz.x);
-          hurtPlayer(hz.dmg, hz.label || "Abyssal Hazard", Math.cos(ang) * 3.5, Math.sin(ang) * 3.5);
+        if (Math.hypot(localPlayer.x - hz.x, localPlayer.y - hz.y) <= hz.radius) {
+          const ang = Math.atan2(localPlayer.y - hz.y, localPlayer.x - hz.x);
+          hurtPlayer(hz.dmg, hz.label || "Abyssal Hazard", Math.cos(ang) * 3.5, Math.sin(ang) * 3.5, { fromCoopRelay: true });
         }
         s.enemyHazards.splice(i, 1);
       }
     }
   }
 
+  if (s.isCoopRaid && s.pvpMySlot === 1) {
+    for (const e of s.level.enemies) {
+      if (e.isPvpPlayer) continue;
+      e.hurtTimer = Math.max(0, (e.hurtTimer || 0) - dt);
+      e.animTimer = Math.max(0, (e.animTimer || 0) - dt);
+      if (e.animTimer <= 0) e.anim = "idle";
+    }
+    return;
+  }
+
   for (const e of [...s.level.enemies]) {
     if (e.isPvpPlayer) continue;
     if (e.isBoss && !s.bossFightStarted) continue;
+    const p = s.isCoopRaid ? pickCoopBossTarget(s, e) : localPlayer;
+    if (s.isCoopRaid) s._coopAiTarget = p;
     if (e.falling) {
       e.z = Math.max(0, (e.z || 0) - 270 * dt);
       if (e.z <= 0) {
@@ -963,12 +990,61 @@ export function updateEnemiesAndBosses(dt) {
       }
     }
 
+    // Boss Reactive Tactical Dodge & Strategic Low-HP Retreat + Counter-Combo
+    if (e.isBoss && seesPlayer && !e.bossAction && !e.bossDodge) {
+      e.strategicRetreatCd = Math.max(0, (e.strategicRetreatCd || 0) - dt);
+      const isRangedBoss = e.id === "void_king" || (e.id === "mirror_self" && e.mirrorClass !== "gilded");
+      const lowHpPressured = e.hp <= e.maxHp * 0.38 && dist <= 3.8 && e.strategicRetreatCd <= 0;
+      const meleePressured = (isRangedBoss && dist <= 2.45) || (e.hurtTimer > 0 && dist <= 2.75 && Math.random() < 0.45);
+      if (lowHpPressured || (e.dodgeCd <= 0 && meleePressured)) {
+        const awayAng = Math.atan2(e.y - p.y, e.x - p.x) + (lowHpPressured ? (Math.random() - 0.5) * 0.6 : (Math.random() < 0.5 ? 0.85 : -0.85));
+        const hopDist = lowHpPressured ? 4.6 : 3.2;
+        const spot = clampPointInBossRoom(
+          e.x + Math.cos(awayAng) * hopDist,
+          e.y + Math.sin(awayAng) * hopDist,
+          bossRoom,
+          e.x,
+          e.y
+        );
+        if (Math.hypot(spot.x - e.x, spot.y - e.y) >= 1.1) {
+          e.dodgeCd = 3.0 * diffCfg.cdMult;
+          if (lowHpPressured) {
+            e.strategicRetreatCd = 7.5;
+            e.skillTimer = Math.min(e.skillTimer ?? 1.0, 0.28);
+            e.bossComboQueued = true;
+            addFloat(e.x, e.y - 0.55, "STRATEGIC RETREAT!", "#38bdf8");
+          } else {
+            addFloat(e.x, e.y - 0.55, "EVADE!", "#bae6fd");
+          }
+          spawnVfxAnim(e.x, e.y, "vfx_shadow_step", 68, 0.3);
+          e.bossDodge = {
+            startX: e.x,
+            startY: e.y,
+            tx: spot.x,
+            ty: spot.y,
+            timer: lowHpPressured ? 0.24 : 0.2,
+            duration: lowHpPressured ? 0.24 : 0.2,
+            color: lowHpPressured ? "#38bdf8" : "#c084fc",
+          };
+          continue;
+        }
+      }
+    }
+
     // Boss Signature Skills
     if (e.isBoss && seesPlayer) {
       const baseSkillCd = e.id === "mirror_self" ? Math.max(1.15, (e.skillCd || 2.3) * 0.52) : (e.skillCd || 3.4);
       e.skillTimer = Math.max(0, (e.skillTimer ?? baseSkillCd * diffCfg.cdMult) - dt * chillFactor);
       if (e.skillTimer <= 0) {
-        e.skillTimer = baseSkillCd * diffCfg.cdMult;
+        const wasCombo = Boolean(e.bossComboQueued);
+        const comboChance = e.enraged || e.hp <= e.maxHp * 0.45 ? 0.68 : 0.45;
+        if (e.id !== "mirror_self" && !wasCombo && Math.random() < comboChance) {
+          e.bossComboQueued = true;
+          e.skillTimer = 0.72 * diffCfg.cdMult;
+        } else {
+          e.bossComboQueued = false;
+          e.skillTimer = baseSkillCd * diffCfg.cdMult;
+        }
         e.skillStep = ((e.skillStep || 0) + 1) % 3;
         e.anim = "attack";
         e.animTimer = 0.35;
@@ -1164,13 +1240,18 @@ export function updateEnemiesAndBosses(dt) {
       } else if (e.role === "ranged_kiter" && dist >= 3.2 && dist <= 5.5) {
         moveDirX = -moveDirY * 0.45;
         moveDirY = moveDirX * 0.45;
-      } else if ((e.id === "void_king" || (e.id === "mirror_self" && e.mirrorClass !== "gilded")) && dist < 2.6) {
+      } else if ((e.id === "void_king" || (e.id === "mirror_self" && e.mirrorClass !== "gilded")) && dist < 3.6) {
         const strafeDir = e.enraged ? -1 : 1;
-        moveDirX = -moveDirX * 0.7 + -moveDirY * 0.55 * strafeDir;
-        moveDirY = -moveDirY * 0.7 + moveDirX * 0.55 * strafeDir;
-      } else if (e.id === "mirror_self" && e.mirrorClass !== "gilded" && dist >= 2.6 && dist <= 5.2) {
+        moveDirX = -moveDirX * 0.85 + -moveDirY * 0.55 * strafeDir;
+        moveDirY = -moveDirY * 0.85 + moveDirX * 0.55 * strafeDir;
+      } else if ((e.id === "void_king" || (e.id === "mirror_self" && e.mirrorClass !== "gilded")) && dist >= 3.6 && dist <= 6.2) {
         const strafeDir = e.enraged ? -1 : 1;
-        moveDirX = -moveDirY * 0.65 * strafeDir;
+        moveDirX = -moveDirY * 0.75 * strafeDir;
+        moveDirY = moveDirX * 0.75 * strafeDir;
+      } else if (e.isBoss && e.hp <= e.maxHp * 0.35 && dist < 3.4) {
+        const strafeDir = e.enraged ? -1 : 1;
+        moveDirX = -moveDirX * 0.7 + -moveDirY * 0.6 * strafeDir;
+        moveDirY = -moveDirY * 0.7 + moveDirX * 0.6 * strafeDir;
         moveDirY = moveDirX * 0.65 * strafeDir;
       }
 
@@ -1192,4 +1273,5 @@ export function updateEnemiesAndBosses(dt) {
       if (e.animTimer <= 0) e.anim = "walk";
     }
   }
+  s._coopAiTarget = null;
 }

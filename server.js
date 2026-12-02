@@ -158,11 +158,38 @@ function sendWsJson(client, payload) {
   } catch {}
 }
 
+const VALID_COOP_BOSSES = new Set([
+  "gauntlet",
+  "royal_goblin",
+  "foundry_executioner",
+  "void_king",
+  "mirror_self",
+]);
+
+function sanitizeRoomMode(raw) {
+  if (raw === "coop") return "coop";
+  if (raw === "hookwars") return "hookwars";
+  return "pvp";
+}
+
+function sanitizeCoopBossId(raw) {
+  return VALID_COOP_BOSSES.has(raw) ? raw : "gauntlet";
+}
+
+function sanitizeHookTimeLimit(raw) {
+  const n = Math.round(Number(raw) || 2);
+  return Math.max(1, Math.min(5, n));
+}
+
 function serializeRoomFor(room, viewerIp) {
   const host = room.players[0];
   return {
     id: room.id,
     name: room.name,
+    mode: room.mode || "pvp",
+    coopBossId: room.coopBossId || "gauntlet",
+    hookTimeLimitMin: room.hookTimeLimitMin || 2,
+    hookTimeLimitMin: room.hookTimeLimitMin || 2,
     mapId: room.mapId,
     hasPassword: Boolean(room.passwordHash),
     playerCount: room.players.length,
@@ -187,6 +214,9 @@ function serializeRoomDetail(room) {
   return {
     id: room.id,
     name: room.name,
+    mode: room.mode || "pvp",
+    coopBossId: room.coopBossId || "gauntlet",
+    hookTimeLimitMin: room.hookTimeLimitMin || 2,
     mapId: room.mapId,
     hasPassword: Boolean(room.passwordHash),
     status: room.status,
@@ -345,6 +375,38 @@ function finishPvpRound(room, winnerIdx, reason = "ko") {
   }
 }
 
+function finishCoopRaid(room, victory, summary = {}) {
+  if (!room || room.status !== "playing" || room.roundEnded) return;
+  room.roundEnded = true;
+  clearRoomTimers(room);
+  const payload = {
+    type: "coop_raid_over",
+    victory: Boolean(victory),
+    coopBossId: room.coopBossId || "gauntlet",
+    bossesCleared: Math.max(0, Number(summary.bossesCleared) || 0),
+    totalBosses: Math.max(1, Number(summary.totalBosses) || 1),
+    elapsedSec: Math.max(0, Number(summary.elapsedSec) || 0),
+    reason: sanitizeText(summary.reason, victory ? "victory" : "wipe", 24),
+  };
+  room.lastMatchOver = payload;
+  for (const pl of room.players) {
+    sendWsJson(pl.client, payload);
+  }
+  room.status = "lobby";
+  room.players.forEach((pl) => {
+    pl.ready = false;
+    pl.lastHp = 1000;
+    pl.estHp = 1000;
+    pl.isDowned = false;
+    pl.lastX = null;
+    pl.lastY = null;
+  });
+  room.roundTimer = setTimeout(() => {
+    if (rooms.has(room.id)) broadcastRoomUpdate(room);
+  }, 600);
+  broadcastLobbies();
+}
+
 function launchPvpRoomMatch(room) {
   clearRoomAutoStart(room);
   clearRoomTimers(room);
@@ -357,6 +419,7 @@ function launchPvpRoomMatch(room) {
   room.players.forEach((pl) => {
     pl.lastHp = 1000;
     pl.estHp = 1000;
+    pl.isDowned = false;
     pl.bgDmgApplied = false;
     pl.lastSyncAt = Date.now();
     pl.lastX = null;
@@ -455,6 +518,9 @@ function handleClientMessage(client, msg) {
     const room = {
       id,
       name: cleanName,
+      mode: sanitizeRoomMode(msg.mode),
+      coopBossId: sanitizeCoopBossId(msg.coopBossId),
+      hookTimeLimitMin: sanitizeHookTimeLimit(msg.hookTimeLimitMin),
       mapId: Math.max(0, Math.min(3, Number(msg.mapId) || 0)),
       passwordHash: hashPassword(String(msg.password || "").slice(0, 32)),
       hostIp: client.ip,
@@ -535,6 +601,15 @@ function handleClientMessage(client, msg) {
     if (typeof msg.ready === "boolean") pl.ready = msg.ready;
     if (pIdx === 0 && msg.mapId !== undefined) {
       room.mapId = Math.max(0, Math.min(3, Number(msg.mapId) || 0));
+    }
+    if (pIdx === 0 && msg.mode !== undefined) {
+      room.mode = sanitizeRoomMode(msg.mode);
+    }
+    if (pIdx === 0 && msg.coopBossId !== undefined) {
+      room.coopBossId = sanitizeCoopBossId(msg.coopBossId);
+    }
+    if (pIdx === 0 && msg.hookTimeLimitMin !== undefined) {
+      room.hookTimeLimitMin = sanitizeHookTimeLimit(msg.hookTimeLimitMin);
     }
     const allReady = room.status === "lobby" && room.players.length === 2 && room.players.every((x) => x.ready) && !hasVersionMismatch(room);
     if (allReady && !room.autoStartTimer) {
@@ -625,7 +700,9 @@ function handleClientMessage(client, msg) {
     pl.lastSyncAt = now;
     pl.lastHp = clampedHp;
     pl.estHp = clampedHp;
-    if (!room.roundEnded && pl.lastHp <= 0) {
+    if (room.mode === "coop") {
+      pl.isDowned = Boolean(msg.isDowned) || clampedHp <= 0;
+    } else if (room.mode !== "hookwars" && !room.roundEnded && pl.lastHp <= 0) {
       finishPvpRound(room, pIdx === 0 ? 1 : 0, "ko");
     }
     const peer = room.players[pIdx === 0 ? 1 : 0];
@@ -725,9 +802,45 @@ function handleClientMessage(client, msg) {
     return;
   }
 
-  // Forward real-time gameplay events (pvp_action, pvp_prop)
+  if (msg.type === "coop_raid_over" && room.mode === "coop") {
+    if (pIdx === 0 || !msg.victory) {
+      finishCoopRaid(room, msg.victory, msg);
+    }
+    return;
+  }
+
+  if (msg.type === "hook_match_over" && room.mode === "hookwars") {
+    const winIdx = msg.winnerSlot === 0 || msg.winnerSlot === 1 ? msg.winnerSlot : -1;
+    const matchOverPayload = {
+      type: "match_over",
+      winnerSlot: winIdx,
+      scores: Array.isArray(msg.scores) ? msg.scores.slice(0, 2) : [...room.scores],
+      round: 1,
+      reason: "hook_wars",
+    };
+    room.lastMatchOver = matchOverPayload;
+    room.roundEnded = true;
+    for (const pl of room.players) sendWsJson(pl.client, matchOverPayload);
+    room.status = "lobby";
+    room.players.forEach((pl) => { pl.ready = false; pl.lastHp = 1000; pl.estHp = 1000; });
+    room.roundTimer = setTimeout(() => { if (rooms.has(room.id)) broadcastRoomUpdate(room); }, 600);
+    broadcastLobbies();
+    return;
+  }
+
+  // Forward real-time gameplay events (pvp_action, pvp_prop, coop_*)
   const peer = room.players[pIdx === 0 ? 1 : 0];
-  if (peer && (msg.type === "pvp_action" || msg.type === "pvp_prop")) {
+  if (
+    peer &&
+    (msg.type === "pvp_action" ||
+      msg.type === "pvp_prop" ||
+      msg.type === "coop_boss_sync" ||
+      msg.type === "coop_boss_action" ||
+      msg.type === "coop_boss_hit" ||
+      msg.type === "coop_revive_progress" ||
+      msg.type === "coop_revive_complete" ||
+      msg.type === "coop_next_boss")
+  ) {
     sendWsJson(peer.client, { ...msg, fromSlot: pIdx });
   }
 }

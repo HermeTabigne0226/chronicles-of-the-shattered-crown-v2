@@ -1119,6 +1119,7 @@
 
 .pvp-host-map-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 0.76rem;
@@ -2585,6 +2586,628 @@ body.pvp-active .mhud-shortcuts-bottom {
   .pvp-sb-btn,
   .pvp-sb-dps {
     padding: 3px 7px;
+    font-size: 0.62rem;
+  }
+}
+
+.pvp-coop-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+
+.pvp-vs-badge.coop {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(234, 179, 8, 0.2));
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #6ee7b7;
+  font-size: 0.85rem;
+}
+
+.pvp-host-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.pvp-host-coop-boss-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.pvp-host-coop-boss-inline[hidden] {
+  display: none;
+}
+
+.pvp-room-coop-select {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 0.76rem;
+}
+
+/* ============================================================================
+   Multiplayer 3-Card Mode Select Hub (#mp-hub-dialog)
+   ============================================================================ */
+#mp-hub-dialog::backdrop {
+  background: rgba(5, 7, 14, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+#mp-hub-dialog .mp-hub-card-shell {
+  width: min(940px, 96vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+.mp-hub-carousel-wrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+
+.mp-hub-grid {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 12px calc(50% - 140px);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mp-hub-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.mp-hub-nav {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(15, 23, 42, 0.92);
+  color: #fef08a;
+  font-size: 1.55rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  z-index: 2;
+}
+
+.mp-hub-nav:hover,
+.mp-hub-nav:focus-visible {
+  transform: scale(1.08);
+  border-color: #fde047;
+  background: rgba(30, 41, 59, 0.98);
+  outline: none;
+}
+
+.mp-hub-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 2px;
+}
+
+.mp-hub-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.5);
+  background: rgba(30, 41, 59, 0.8);
+  cursor: pointer;
+  transition: width 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.mp-hub-dot.is-active {
+  width: 26px;
+  border-color: #fde047;
+  background: #facc15;
+}
+
+.mp-hub-card {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  flex: 0 0 280px;
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  min-height: 332px;
+  padding: 20px 16px 18px;
+  border-radius: 14px;
+  border: 2px solid rgba(148, 163, 184, 0.32);
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.94) 0%, rgba(9, 12, 22, 0.98) 100%);
+  color: #f8fafc;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transform: scale(0.94);
+  transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mp-hub-card.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mp-hub-card > :not(.mp-hub-bg) {
+  position: relative;
+  z-index: 1;
+}
+
+.mp-hub-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.22;
+  filter: saturate(1.1) contrast(1.06);
+  transition: opacity 0.18s ease, transform 0.24s ease;
+  pointer-events: none;
+}
+
+.mp-hub-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 14, 26, 0.55) 0%, rgba(9, 12, 22, 0.88) 65%, rgba(8, 10, 19, 0.96) 100%);
+  pointer-events: none;
+}
+
+.mp-hub-card:hover,
+.mp-hub-card:focus-visible {
+  opacity: 1;
+  transform: translateY(-4px) scale(1);
+  outline: none;
+}
+
+.mp-hub-card:hover .mp-hub-bg,
+.mp-hub-card:focus-visible .mp-hub-bg {
+  opacity: 0.34;
+  transform: scale(1.05);
+}
+
+.mp-hub-card.pvp {
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow: 0 10px 28px rgba(14, 116, 144, 0.22);
+}
+
+.mp-hub-card.pvp:hover,
+.mp-hub-card.pvp:focus-visible {
+  border-color: #7dd3fc;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 16px 36px rgba(14, 116, 144, 0.36);
+}
+
+.mp-hub-card.solo {
+  border-color: rgba(192, 132, 252, 0.48);
+  box-shadow: 0 10px 26px rgba(126, 34, 206, 0.22);
+}
+
+@media (min-width: 720px) and (min-height: 541px) {
+  .mp-hub-card.solo {
+    min-height: 306px;
+  }
+}
+
+.mp-hub-card.solo:hover,
+.mp-hub-card.solo:focus-visible {
+  border-color: #e9d5ff;
+  box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.38), 0 16px 36px rgba(126, 34, 206, 0.36);
+}
+
+.mp-hub-card.coop {
+  border-color: rgba(52, 211, 153, 0.52);
+  box-shadow: 0 10px 28px rgba(6, 95, 70, 0.26);
+}
+
+.mp-hub-card.coop:hover,
+.mp-hub-card.coop:focus-visible {
+  border-color: #6ee7b7;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.38), 0 16px 36px rgba(6, 95, 70, 0.4);
+}
+
+.mp-hub-card.hookwars {
+  border-color: rgba(244, 63, 94, 0.52);
+  box-shadow: 0 10px 28px rgba(159, 18, 57, 0.28);
+}
+
+.mp-hub-card.hookwars:hover,
+.mp-hub-card.hookwars:focus-visible {
+  border-color: #fda4af;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.42), 0 16px 36px rgba(159, 18, 57, 0.42);
+}
+
+.mp-hub-card.hookwars .mp-hub-pill,
+.mp-hub-card.hookwars .mp-hub-cta {
+  border-color: rgba(244, 63, 94, 0.58);
+  color: #fecdd3;
+}
+
+.mp-hub-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  color: #fde68a;
+}
+
+.mp-hub-card.pvp .mp-hub-pill {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+
+.mp-hub-card.solo .mp-hub-pill {
+  border-color: rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
+}
+
+.mp-hub-card.coop .mp-hub-pill {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+
+.mp-hub-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.mp-hub-emblem {
+  font-size: 2.2rem;
+  line-height: 1;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.65));
+}
+
+.mp-hub-body h2 {
+  margin: 4px 0 0;
+  font-size: clamp(1.08rem, 7cqi, 1.38rem);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #fef3c7;
+}
+
+.mp-hub-sub {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.mp-hub-body p {
+  margin: 6px 0 0;
+  font-size: 0.77rem;
+  line-height: 1.42;
+  color: #94a3b8;
+  max-width: 24ch;
+}
+
+.mp-hub-cta {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  color: #fef08a;
+}
+
+.mp-hub-card.pvp .mp-hub-cta {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
+.mp-hub-card.solo .mp-hub-cta {
+  border-color: rgba(192, 132, 252, 0.55);
+  color: #e9d5ff;
+}
+
+.mp-hub-card.coop .mp-hub-cta {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+}
+
+@media (max-height: 540px) {
+  .mp-hub-grid {
+    gap: 12px;
+    padding: 8px calc(50% - 120px);
+  }
+  .mp-hub-card {
+    flex: 0 0 240px;
+    min-height: 210px;
+    padding: 12px 10px 10px;
+    gap: 8px;
+  }
+  .mp-hub-emblem {
+    font-size: 1.5rem;
+  }
+  .mp-hub-body p {
+    font-size: 0.68rem;
+    line-height: 1.3;
+  }
+  .mp-hub-cta {
+    padding: 6px 8px;
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .mp-hub-carousel-wrap {
+    gap: 6px;
+  }
+  .mp-hub-nav {
+    width: 32px;
+    height: 32px;
+    font-size: 1.25rem;
+  }
+  .mp-hub-grid {
+    gap: 10px;
+    padding: 8px calc(50% - 125px);
+  }
+  .mp-hub-card {
+    flex: 0 0 250px;
+    min-height: 250px;
+    padding: 14px 12px 12px;
+    gap: 8px;
+  }
+  .mp-hub-body p {
+    max-width: 28ch;
+  }
+}
+
+/* ============================================================================
+   Dedicated 2-Player Co-op Boss Raid HUD (#coop-raid-hud)
+   ============================================================================ */
+.coop-raid-hud {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: minmax(210px, 280px) minmax(260px, 1fr);
+  align-items: start;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 28;
+}
+
+.coop-raid-hud[hidden] {
+  display: none !important;
+}
+
+.coop-party-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(9, 13, 24, 0.84);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(5px);
+}
+
+.coop-hero-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.coop-hero-row.is-downed {
+  opacity: 0.78;
+}
+
+.coop-hero-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+}
+
+.coop-hero-head strong {
+  color: #ecfdf5;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.coop-hero-class {
+  color: #94a3b8;
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.coop-hero-hp-track {
+  position: relative;
+  height: 14px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.coop-hero-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+  transition: width 0.12s ease-out;
+}
+
+.coop-hero-hp-fill.danger {
+  background: linear-gradient(90deg, #b91c1c 0%, #ef4444 100%);
+}
+
+.coop-hero-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.63rem;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.coop-boss-panel {
+  max-width: 560px;
+  width: 100%;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(22, 11, 18, 0.9) 0%, rgba(10, 12, 22, 0.9) 100%);
+  border: 1.5px solid rgba(239, 68, 68, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 18px rgba(239, 68, 68, 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.coop-boss-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coop-boss-wave {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  background: rgba(234, 179, 8, 0.2);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+  flex-shrink: 0;
+}
+
+.coop-boss-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #fef2f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #000;
+}
+
+.coop-boss-phase {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.6rem;
+  font-weight: 900;
+  background: rgba(220, 38, 38, 0.35);
+  border: 1px solid #f87171;
+  color: #fecaca;
+  flex-shrink: 0;
+}
+
+.coop-boss-timer {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.coop-boss-hp-track {
+  position: relative;
+  height: 18px;
+  border-radius: 7px;
+  background: rgba(12, 8, 14, 0.94);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  overflow: hidden;
+}
+
+.coop-boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #991b1b 0%, #ef4444 55%, #f59e0b 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: width 0.12s ease-out;
+}
+
+.coop-boss-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px #000;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-height: 540px), (max-width: 780px) {
+  .coop-raid-hud {
+    grid-template-columns: minmax(150px, 210px) 1fr;
+    gap: 8px;
+  }
+  .coop-party-panel {
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .coop-hero-head {
+    font-size: 0.64rem;
+  }
+  .coop-hero-hp-track {
+    height: 11px;
+  }
+  .coop-hero-hp-text {
+    font-size: 0.56rem;
+  }
+  .coop-boss-panel {
+    padding: 6px 9px 7px;
+    gap: 4px;
+  }
+  .coop-boss-name {
+    font-size: 0.72rem;
+  }
+  .coop-boss-hp-track {
+    height: 14px;
+  }
+  .coop-boss-hp-text {
     font-size: 0.62rem;
   }
 }

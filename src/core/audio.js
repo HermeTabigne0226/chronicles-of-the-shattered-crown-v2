@@ -397,9 +397,35 @@ class SoundEngine {
     });
   }
   stairs() { this.playTone(220, 0.24, "sine", 0.08, 440); }
-  playClip(src, volume = 0.55) {
+  hookThrow() {
+    this.playClip(
+      "assets/reaver-hook-sprites/Meat_Hook.mp3.mpeg.ogg",
+      0.24,
+      "assets/reaver-hook-sprites/sfx-hook_travel.wav",
+      1.24,
+    );
+    this.playTone(620, 0.06, "triangle", 0.035, 340);
+  }
+  hookLatch() {
+    this.playClip(
+      "assets/reaver-hook-sprites/Meat_Hook_impact.mp3.mpeg.ogg",
+      0.28,
+      "assets/reaver-hook-sprites/sfx_hook_hit.wav",
+      0.84,
+    );
+    this.playTone(110, 0.12, "triangle", 0.045, 48);
+  }
+  hookKill() {
+    this.playTone(90, 0.34, "sawtooth", 0.12, 42);
+    setTimeout(() => this.rallyHorn(), 90);
+  }
+  playClip(src, volume = 0.55, fallbackSrc = null, rate = 1.0) {
     if (!src || this.muted || typeof Audio === "undefined") return;
     try {
+      if (fallbackSrc && src.endsWith(".ogg")) {
+        const probe = document.createElement("audio");
+        if (!probe.canPlayType?.("audio/ogg; codecs=vorbis")) src = fallbackSrc;
+      }
       if (!this._clipCache) this._clipCache = new Map();
       let pool = this._clipCache.get(src);
       if (!pool) {
@@ -414,6 +440,8 @@ class SoundEngine {
         audio = pool[0];
       }
       audio.currentTime = 0;
+      if ("preservesPitch" in audio) audio.preservesPitch = rate === 1;
+      audio.playbackRate = rate;
       audio.volume = Math.max(0, Math.min(1, volume * this.volumeScale));
       audio.play().catch(() => {});
     } catch {}

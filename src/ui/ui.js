@@ -412,8 +412,58 @@ function ensureInvToolbarWired() {
 }
 
 export function buildSpellButtons() {
-  const activeSpells = getActiveSpells(runtime.state?.player);
+  const s = runtime.state;
   const spellBar = document.getElementById("spell-bar");
+  if (s?.isHookWars) {
+    spellBar.innerHTML = "";
+    const wrap = document.createElement("div");
+    wrap.className = "spell-slot-wrap";
+    wrap.dataset.spellId = "hook_wars_hook";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "spell-btn";
+    btn.dataset.spellId = "hook_wars_hook";
+    btn.title = "Throw Meat Hook across the river (1s CD after return)";
+    btn.innerHTML = `
+      <div class="spell-cd-overlay" style="transform: scaleY(0)"></div>
+      <img src="assets/reaver-hook-sprites/reaver_hook.png" alt="Meat Hook" />
+      <div class="spell-meta">
+        <strong>[1] Meat Hook</strong>
+        <span>1s CD</span>
+      </div>
+    `;
+    btn.addEventListener("click", () => castSpell("hook_wars_hook"));
+    wrap.appendChild(btn);
+    spellBar.appendChild(wrap);
+
+    const dashTouchImg = document.querySelector("#touch-btn-dash .dash-icon");
+    if (dashTouchImg) dashTouchImg.setAttribute("src", "assets/reaver-hook-sprites/reaver_dash.png");
+
+    for (let i = 1; i <= 4; i++) {
+      const tBtn = document.getElementById(`touch-skill-${i}`);
+      if (!tBtn) continue;
+      if (i === 1) {
+        tBtn.hidden = false;
+        tBtn.dataset.spellId = "hook_wars_hook";
+        tBtn.classList.remove("locked", "can-upgrade", "on-cooldown", "out-of-mana");
+        tBtn.disabled = false;
+        tBtn.innerHTML = `<span class="hud-hotkey-badge">1</span><img src="assets/reaver-hook-sprites/reaver_hook.png" alt="Meat Hook" /><span class="ts-cd" hidden></span>`;
+      } else {
+        tBtn.hidden = true;
+      }
+    }
+    if (s.player) updateCooldownUI();
+    return;
+  }
+
+  const dashTouchImg = document.querySelector("#touch-btn-dash .dash-icon");
+  if (dashTouchImg) dashTouchImg.setAttribute("src", "assets/dash_icon.png");
+
+  for (let i = 1; i <= 4; i++) {
+    const tBtn = document.getElementById(`touch-skill-${i}`);
+    if (tBtn) tBtn.hidden = false;
+  }
+  const activeSpells = getActiveSpells(runtime.state?.player);
   spellBar.innerHTML = "";
   for (const sp of activeSpells) {
     const wrap = document.createElement("div");
@@ -499,6 +549,19 @@ export function updateCooldownUI() {
 
   for (const wrap of document.querySelectorAll(".spell-slot-wrap")) {
     const btn = wrap.querySelector(".spell-btn");
+    if (wrap.dataset.spellId === "hook_wars_hook" && btn) {
+      const inFlight = Boolean(s.hookWarsInFlight);
+      const cd = s.hookWarsCd || 0;
+      const ratio = inFlight ? 1 : Math.min(1, cd / 1.0);
+      const overlay = btn.querySelector(".spell-cd-overlay");
+      if (overlay) overlay.style.transform = `scaleY(${ratio})`;
+      const costLabel = btn.querySelector(".spell-meta span");
+      if (costLabel) {
+        costLabel.textContent = inFlight ? "Hooking..." : cd > 0 ? `${cd.toFixed(1)}s CD` : "Ready (1s CD)";
+      }
+      btn.disabled = inFlight || cd > 0 || s.runEnded;
+      continue;
+    }
     const sp = SPELLS.find((x) => x.id === wrap.dataset.spellId);
     if (!sp || !btn) continue;
     const rank = p.skillRanks[sp.id] || 0;
@@ -552,6 +615,25 @@ export function updateCooldownUI() {
   }
 
   for (const tBtn of document.querySelectorAll(".touch-skill-btn")) {
+    if (tBtn.dataset.spellId === "hook_wars_hook") {
+      const inFlight = Boolean(s.hookWarsInFlight);
+      const cd = s.hookWarsCd || 0;
+      tBtn.classList.toggle("on-cooldown", inFlight || cd > 0);
+      tBtn.disabled = inFlight || cd > 0 || s.runEnded;
+      const cdEl = tBtn.querySelector(".ts-cd");
+      if (cdEl) {
+        if (inFlight) {
+          cdEl.hidden = false;
+          cdEl.textContent = "...";
+        } else if (cd > 0) {
+          cdEl.hidden = false;
+          cdEl.textContent = cd.toFixed(1);
+        } else {
+          cdEl.hidden = true;
+        }
+      }
+      continue;
+    }
     const sp = SPELLS.find((x) => x.id === tBtn.dataset.spellId);
     if (!sp) continue;
     const rank = p.skillRanks[sp.id] || 0;
@@ -600,22 +682,25 @@ export function updateCooldownUI() {
         : subType === "book"
           ? "Blink Dash"
           : "Dash";
-  const dashCdMax = isPvp ? 6.0 : getDashCooldown(p);
+  const dashCdMax = s.isHookWars ? 2.5 : isPvp ? 6.0 : getDashCooldown(p);
+  const hookLockedDash = Boolean(s.isHookWars && s.hookWarsInFlight);
   const dashBtn = document.getElementById("btn-dash");
   if (dashBtn) {
-    dashBtn.disabled = p.dashCd > 0;
-    dashBtn.classList.toggle("on-cooldown", p.dashCd > 0);
+    dashBtn.disabled = p.dashCd > 0 || hookLockedDash;
+    dashBtn.classList.toggle("on-cooldown", p.dashCd > 0 || hookLockedDash);
     dashBtn.classList.remove("out-of-mana");
-    dashBtn.textContent = p.dashCd > 0
-      ? `${dashBaseLabel} (${p.dashCd.toFixed(1)}s)`
-      : `${dashBaseLabel} (${dashCdMax.toFixed(1).replace(/\.0$/, "")}s CD)`;
+    dashBtn.textContent = hookLockedDash
+      ? "Dash (Hook Active)"
+      : p.dashCd > 0
+        ? `${dashBaseLabel} (${p.dashCd.toFixed(1)}s)`
+        : `${dashBaseLabel} (${dashCdMax.toFixed(1).replace(/\.0$/, "")}s CD)`;
     dashBtn.title = "Dash skill adapts to Sub-Weapon: Shield = Shield Bash · Arrows = 3 Ricochet Arrows · Tome/Book = Blink Teleport";
   }
   const tDash = document.getElementById("touch-btn-dash");
   const tDashCd = document.getElementById("touch-dash-cd");
   if (tDash && tDashCd) {
-    tDash.disabled = p.dashCd > 0;
-    tDash.classList.toggle("on-cooldown", p.dashCd > 0);
+    tDash.disabled = p.dashCd > 0 || hookLockedDash;
+    tDash.classList.toggle("on-cooldown", p.dashCd > 0 || hookLockedDash);
     tDash.classList.remove("out-of-mana");
     if (p.dashCd > 0) {
       tDashCd.hidden = false;
@@ -1209,6 +1294,7 @@ export function updateRoomAndBossHUD() {
   if (!s) return;
 
   const sfHud = document.getElementById("pvp-sf-hud");
+  const coopHud = document.getElementById("coop-raid-hud");
   if (s.isPvp) {
     document.body.classList.add("pvp-active");
     const opp = s.pvpOpponent;
@@ -1226,6 +1312,61 @@ export function updateRoomAndBossHUD() {
     const dMenuBtn = document.getElementById("btn-menu");
     if (dMenuBtn && dMenuBtn.textContent !== "Lobby") dMenuBtn.textContent = "Lobby";
 
+    if (s.isCoopRaid && coopHud) {
+      if (sfHud) sfHud.hidden = true;
+      coopHud.hidden = false;
+      const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
+      const oppCls = HERO_CLASSES[opp?.heroClass === "paladin" ? "gilded" : opp?.heroClass] || HERO_CLASSES.gilded;
+
+      const updateCoopHeroRow = (prefix, name, clsName, hp, maxHp, isDowned, isYou) => {
+        const rowEl = document.getElementById(`coop-${prefix}-row`);
+        const nameEl = document.getElementById(`coop-${prefix}-name`);
+        const clsEl = document.getElementById(`coop-${prefix}-class`);
+        const fillEl = document.getElementById(`coop-${prefix}-hp-fill`);
+        const textEl = document.getElementById(`coop-${prefix}-hp-text`);
+        if (rowEl) rowEl.classList.toggle("is-downed", Boolean(isDowned));
+        if (nameEl) nameEl.textContent = `${name}${isYou ? " (You)" : " (Ally)"}`;
+        if (clsEl) clsEl.textContent = clsName;
+        const pct = Math.max(0, Math.min(100, (hp / Math.max(1, maxHp)) * 100));
+        if (fillEl) {
+          fillEl.style.width = `${pct}%`;
+          fillEl.classList.toggle("danger", pct <= 25 || Boolean(isDowned));
+        }
+        if (textEl) textEl.textContent = isDowned ? "DOWNED" : `${Math.max(0, Math.ceil(hp))} / ${Math.max(1, Math.ceil(maxHp))}`;
+      };
+
+      updateCoopHeroRow("p1", p.name || myCls.name, myCls.name, p.hp, stats.maxHp, p.isDowned, true);
+      updateCoopHeroRow("p2", opp?.name || oppCls.name, oppCls.name, opp?.hp ?? 0, opp?.maxHp || 1000, opp?.isDowned, false);
+
+      const coopBoss = (s.level?.enemies || []).find((e) => e.isBoss && !e.isPvpPlayer);
+      const bIdx = (s.coopBossIndex || 0) + 1;
+      const bTot = s.coopBossQueue?.length || 1;
+      const sec = Math.max(0, Math.floor(s.coopElapsed || 0));
+      const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+      const ss = String(sec % 60).padStart(2, "0");
+
+      const waveEl = document.getElementById("coop-boss-wave");
+      const bNameEl = document.getElementById("coop-boss-name");
+      const phaseEl = document.getElementById("coop-boss-phase");
+      const bTimerEl = document.getElementById("coop-boss-timer");
+      const bFillEl = document.getElementById("coop-boss-hp-fill");
+      const bTextEl = document.getElementById("coop-boss-hp-text");
+
+      if (waveEl) waveEl.textContent = bTot > 1 ? `BOSS ${bIdx}/${bTot}` : "CO-OP RAID";
+      if (bTimerEl) bTimerEl.textContent = `${mm}:${ss}`;
+      if (coopBoss) {
+        const bHp = Math.max(0, Math.ceil(coopBoss.hp));
+        const bMax = Math.max(1, Math.ceil(coopBoss.maxHp));
+        if (bNameEl) bNameEl.textContent = coopBoss.name || "Boss";
+        if (phaseEl) phaseEl.hidden = !coopBoss.enraged;
+        if (bFillEl) bFillEl.style.width = `${Math.max(0, Math.min(100, (bHp / bMax) * 100))}%`;
+        if (bTextEl) bTextEl.textContent = `${bHp.toLocaleString()} / ${bMax.toLocaleString()}`;
+      }
+      bgm.play("boss");
+      return;
+    }
+
+    if (coopHud) coopHud.hidden = true;
     if (sfHud) {
       sfHud.hidden = false;
       const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
@@ -1237,6 +1378,7 @@ export function updateRoomAndBossHUD() {
         clsName: myCls.name,
         hp: Math.max(0, Math.ceil(p.hp)),
         maxHp: Math.max(1, stats.maxHp),
+        isDowned: Boolean(p.isDowned),
         wins: mySc,
         spellObjs: getActiveSpells(p),
       };
@@ -1249,6 +1391,7 @@ export function updateRoomAndBossHUD() {
         clsName: oppCls.name,
         hp: Math.max(0, Math.ceil(opp?.hp ?? 0)),
         maxHp: Math.max(1, opp?.maxHp || 1000),
+        isDowned: Boolean(opp?.isDowned),
         wins: oppSc,
         spellObjs: oppIds.map((id) => SPELLS.find((sp) => sp.id === id)).filter(Boolean),
       };
@@ -1272,14 +1415,48 @@ export function updateRoomAndBossHUD() {
           fillEl.style.width = `${pct}%`;
           fillEl.classList.toggle("danger", pct <= 25);
         }
-        if (textEl) textEl.textContent = `${sideData.hp}`;
+        if (textEl) textEl.textContent = sideData.isDowned ? "DOWNED" : `${sideData.hp}`;
         if (winsEl) {
+          winsEl.hidden = Boolean(s.isCoopRaid);
           const pips = winsEl.querySelectorAll(".pvp-win-pip");
           pips.forEach((pip, idx) => pip.classList.toggle("won", idx < sideData.wins));
           const cnt = winsEl.querySelector(".pvp-win-count");
           if (cnt) cnt.textContent = `${sideData.wins}W`;
         }
         const sigKey = `${prefix}Sig`;
+        if (s.isHookWars) {
+          const hookSig = `${sideData.isLocal ? "L" : "R"}:hook_wars`;
+          if (skillsEl && sfHud.dataset[sigKey] !== hookSig) {
+            sfHud.dataset[sigKey] = hookSig;
+            skillsEl.innerHTML = `
+              <div class="pvp-sf-skill" data-hook-skill="hook" title="Meat Hook"><img src="assets/reaver-hook-sprites/reaver_hook.png" alt="Meat Hook" />${sideData.isLocal ? `<span class="pvp-sf-skill-cd" hidden></span>` : ""}</div>
+              <div class="pvp-sf-skill" data-hook-skill="dash" title="Dash"><img src="assets/reaver-hook-sprites/reaver_dash.png" alt="Dash" />${sideData.isLocal ? `<span class="pvp-sf-skill-cd" hidden></span>` : ""}</div>
+            `;
+          }
+          if (skillsEl && sideData.isLocal) {
+            const hEl = skillsEl.querySelector('[data-hook-skill="hook"]');
+            const dEl = skillsEl.querySelector('[data-hook-skill="dash"]');
+            const hCd = s.hookWarsInFlight ? 1 : (s.hookWarsCd || 0);
+            if (hEl) {
+              hEl.classList.toggle("on-cd", hCd > 0);
+              const b = hEl.querySelector(".pvp-sf-skill-cd");
+              if (b) {
+                b.hidden = hCd <= 0;
+                if (hCd > 0) b.textContent = s.hookWarsInFlight ? "..." : (s.hookWarsCd || 0).toFixed(1);
+              }
+            }
+            if (dEl) {
+              const dCd = s.hookWarsInFlight ? 1 : (p.dashCd || 0);
+              dEl.classList.toggle("on-cd", dCd > 0);
+              const b = dEl.querySelector(".pvp-sf-skill-cd");
+              if (b) {
+                b.hidden = dCd <= 0;
+                if (dCd > 0) b.textContent = s.hookWarsInFlight ? "..." : (p.dashCd || 0).toFixed(1);
+              }
+            }
+          }
+          return;
+        }
         const sig = `${sideData.isLocal ? "L" : "R"}:${sideData.spellObjs.map((sp) => sp.id).join(",")}`;
         if (skillsEl && sfHud.dataset[sigKey] !== sig) {
           sfHud.dataset[sigKey] = sig;
@@ -1308,11 +1485,35 @@ export function updateRoomAndBossHUD() {
 
       const roundEl = document.getElementById("pvp-hud-round");
       const timerEl = document.getElementById("pvp-hud-timer");
-      const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 99));
-      if (roundEl) roundEl.textContent = s.isPvpSandbox ? "SANDBOX" : `RND ${s.pvpRound || 1}`;
-      if (timerEl) {
-        timerEl.textContent = s.isPvpSandbox ? "∞" : String(remSec).padStart(2, "0");
-        timerEl.classList.toggle("low", !s.isPvpSandbox && remSec <= 15);
+      if (s.isHookWars) {
+        const sc0 = s.hookWarsScore?.[0] || 0;
+        const sc1 = s.hookWarsScore?.[1] || 0;
+        const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 120));
+        const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+        const ss = String(remSec % 60).padStart(2, "0");
+        if (roundEl) roundEl.textContent = `HOOKS ${sc0} - ${sc1}`;
+        if (timerEl) {
+          timerEl.textContent = `${mm}:${ss}`;
+          timerEl.classList.toggle("low", remSec <= 15);
+        }
+      } else if (s.isCoopRaid) {
+        const bIdx = (s.coopBossIndex || 0) + 1;
+        const bTot = s.coopBossQueue?.length || 1;
+        const sec = Math.max(0, Math.floor(s.coopElapsed || 0));
+        const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+        const ss = String(sec % 60).padStart(2, "0");
+        if (roundEl) roundEl.textContent = bTot > 1 ? `BOSS ${bIdx}/${bTot}` : "CO-OP RAID";
+        if (timerEl) {
+          timerEl.textContent = `${mm}:${ss}`;
+          timerEl.classList.remove("low");
+        }
+      } else {
+        const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 99));
+        if (roundEl) roundEl.textContent = s.isPvpSandbox ? "SANDBOX" : `RND ${s.pvpRound || 1}`;
+        if (timerEl) {
+          timerEl.textContent = s.isPvpSandbox ? "∞" : String(remSec).padStart(2, "0");
+          timerEl.classList.toggle("low", !s.isPvpSandbox && remSec <= 15);
+        }
       }
       const sbBar = document.getElementById("pvp-sandbox-bar");
       if (sbBar) {
@@ -1347,6 +1548,7 @@ export function updateRoomAndBossHUD() {
 
   document.body.classList.remove("pvp-active");
   if (sfHud) sfHud.hidden = true;
+  if (coopHud) coopHud.hidden = true;
   const sbBarRestore = document.getElementById("pvp-sandbox-bar");
   if (sbBarRestore) sbBarRestore.hidden = true;
   const badgeRestore = document.getElementById("room-enemy-badge");

@@ -1,7 +1,7 @@
 import { sfx } from "../core/audio.js";
 import { markTutorialAction } from "../core/tutorial.js";
 import { DIFFICULTIES, HERO_CLASSES, ITEMS, LORE_CODEX, SPELLS, rollEquipmentByFloor } from "../data/data.js";
-import { broadcastPvpAction, notifyLocalPvpDefeat, sendPvpHit } from "../pvp/pvp.js";
+import { broadcastCoopBossAction, broadcastPvpAction, launchLocalHook, notifyLocalPvpDefeat, sendCoopBossHit, sendPvpHit } from "../pvp/pvp.js";
 import { MAP_H, MAP_W, TILE } from "./dungeon.js";
 import {
   addFloat,
@@ -363,6 +363,7 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
   }
 
   if (enemy.isPvpPlayer) {
+    if (enemy.isCoopAlly) return;
     if (options.isSkill) {
       if (p.heroClass === "mage") modDmg *= 0.92;
       else if (p.heroClass === "gilded") modDmg *= 1.15;
@@ -417,7 +418,22 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
   const flatBlock = Math.floor(effectiveDef * 0.32);
   const pctMult = 100 / (100 + effectiveDef * 2.5);
   const dmg = Math.max(1, Math.round(Math.max(1, modDmg - flatBlock) * pctMult));
-  enemy.hp -= dmg;
+  if (s.isCoopRaid && s.pvpMySlot === 1 && !options.fromCoopSync) {
+    enemy.hp = Math.max(1, enemy.hp - dmg);
+    sendCoopBossHit({
+      dmg,
+      isCrit,
+      source: sourceLabel,
+      knockX: outKnockX ?? knockX,
+      knockY: outKnockY ?? knockY,
+      stunDur: options.stunDur || 0,
+      freezeDur: options.freezeDur || 0,
+      chillDur: options.chillDur || 0,
+      sunderDur: options.sunderDur || 0,
+    });
+  } else {
+    enemy.hp -= dmg;
+  }
   enemy.hurtTimer = 0.16;
   const isHeavyCrit = isCrit && Boolean(enemy.isBoss || options.heavyHit || dmg >= (enemy.maxHp || 1) * 0.18);
   let outKnockX = knockX;
@@ -562,6 +578,10 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
   if (enemy.hp <= 0) {
     if (enemy.isBoss && !enemy.enraged && combatHooks.startBossPhase2Transition) {
       combatHooks.startBossPhase2Transition(enemy);
+      return;
+    }
+    if (s.isCoopRaid) {
+      enemy.hp = 0;
       return;
     }
     sfx.loot();
@@ -749,9 +769,14 @@ export function handleBossDefeated(boss) {
 export function performMeleeAttack() {
   const s = runtime.state;
   if (!s || s.runEnded || s.dyingTimer > 0 || (s.pvpIntroTimer || 0) > 0) return;
+  if (s.isHookWars) {
+    launchLocalHook(getAimAngle());
+    return;
+  }
   const p = s.player;
   if (
     (p.stunTimer || 0) > 0 ||
+    p.isDowned ||
     (p.frozenTimer || 0) > 0 ||
     p.attackCd > 0 ||
     p.pyroBeam ||
@@ -972,8 +997,9 @@ export function performMeleeAttack() {
 export function performDash() {
   const s = runtime.state;
   if (!s || s.runEnded || s.dyingTimer > 0 || (s.pvpIntroTimer || 0) > 0) return;
+  if (s.isHookWars && (s.hookWarsInFlight || (s.hookWarsHooks || []).some((hk) => hk.owner === "local"))) return;
   const p = s.player;
-  if ((p.stunTimer || 0) > 0 || p.dashCd > 0 || p.dashTimer > 0) return;
+  if (p.isDowned || (p.stunTimer || 0) > 0 || p.dashCd > 0 || p.dashTimer > 0) return;
   runtime.uiDirty = true;
 
   let dx = 0;
@@ -1000,7 +1026,7 @@ export function performDash() {
   p.dashDirX = dx;
   p.dashDirY = dy;
   p.dashTimer = 0.16;
-  p.dashCd = s.isPvpSandbox && s.pvpSandboxNoCd ? 0 : s.isPvp ? 6.0 : getDashCooldown(p);
+  p.dashCd = s.isPvpSandbox && s.pvpSandboxNoCd ? 0 : s.isHookWars ? 2.5 : s.isPvp ? 6.0 : getDashCooldown(p);
   p.iFrames = Math.max(p.iFrames, 0.24);
   p.facingLeft = dx < 0;
   if (p.heroClass === "mage" || p.heroClass === "gilded" || p.heroClass === "reaver") {
@@ -1147,10 +1173,14 @@ export function performDash() {
 export function castSpell(spellId) {
   const s = runtime.state;
   if (!s || s.runEnded || s.dyingTimer > 0 || (s.pvpIntroTimer || 0) > 0) return;
+  if (s.isHookWars) {
+    launchLocalHook(getAimAngle());
+    return;
+  }
   const spell = SPELLS.find((x) => x.id === spellId);
   if (!spell) return;
   const p = s.player;
-  if ((p.stunTimer || 0) > 0 || (p.frozenTimer || 0) > 0 || p.leap || p.ultCharge || p.rapidSlash || p.valiantCharge || p.radiantCharge) return;
+  if (p.isDowned || (p.stunTimer || 0) > 0 || (p.frozenTimer || 0) > 0 || p.leap || p.ultCharge || p.rapidSlash || p.valiantCharge || p.radiantCharge) return;
   const stats = getPlayerStats();
 
   const rank = p.skillRanks[spell.id] || 0;
@@ -2398,7 +2428,35 @@ export function stunPlayer(duration, sourceName = "Boss", color = "#facc15") {
 export function hurtPlayer(rawDmg, sourceName, knockX = 0, knockY = 0, options = {}) {
   const s = runtime.state;
   const p = s.player;
-  if (p.iFrames > 0 || s.runEnded || s.dyingTimer > 0) return;
+  if (p.iFrames > 0 || s.runEnded || s.dyingTimer > 0 || p.isDowned) return;
+  if (s.isCoopRaid && s.pvpMySlot === 0 && s._coopAiTarget === s.pvpOpponent && !options.fromCoopRelay) {
+    if (s.isCoopBotRaid) {
+      const opp = s.pvpOpponent;
+      if (opp && !opp.isDowned && (opp.iFrames || 0) <= 0) {
+        const dmg = Math.max(1, Math.round(rawDmg * 0.65));
+        opp.hp = Math.max(0, opp.hp - dmg);
+        opp.iFrames = 0.45;
+        opp.hurtTimer = 0.2;
+        addFloat(opp.x, opp.y, `-${dmg}`, "#f87171");
+        spawnBurst(opp.x, opp.y, "#f87171", 8);
+        if (opp.hp <= 0) {
+          opp.hp = 0;
+          opp.isDowned = true;
+          opp.reviveProgress = 0;
+          addFloat(opp.x, opp.y - 0.5, "ALLY DOWNED!", "#ef4444");
+        }
+      }
+      return;
+    }
+    broadcastCoopBossAction({
+      kind: "boss_hit_ally",
+      dmg: rawDmg,
+      source: sourceName,
+      knockX,
+      knockY,
+    });
+    return;
+  }
 
   const stats = getPlayerStats();
   if (!options.isReflect && (stats.dodgePct || 0) > 0 && Math.random() * 100 < stats.dodgePct) {
@@ -2459,7 +2517,11 @@ export function hurtPlayer(rawDmg, sourceName, knockX = 0, knockY = 0, options =
     p.anim = "death";
     p.animTimer = 1.0;
     spawnBurst(p.x, p.y, "#f87171", 20, 1.2);
-    if (s.isPvp) {
+    if (s.isCoopRaid) {
+      p.isDowned = true;
+      p.reviveProgress = 0;
+      addFloat(p.x, p.y - 0.5, "DOWNED!", "#ef4444");
+    } else if (s.isPvp) {
       notifyLocalPvpDefeat();
     } else {
       s.dyingTimer = 0.9;

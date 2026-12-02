@@ -13,6 +13,8 @@ const ITEMS_TO_COPY = [
   "assets/knob_sword.svg",
   "assets/knob_wand.svg",
   "assets/knob_arrow.svg",
+  "assets/dash_icon.png",
+  "assets/reaver-hook-sprites",
   "assets/generated/game_logo.png",
   "assets/jan_gamedev_logo.jpg",
   "assets/generated/dungeon_tiles.png",

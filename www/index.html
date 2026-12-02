@@ -11,8 +11,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Shattered Crown" />
   <meta name="theme-color" content="#0c0e14" />
-  <script type="module" crossorigin src="./assets/index-DsDCj3IS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BJwIseji.css">
+  <script type="module" crossorigin src="./assets/index-CMNLGlHE.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Q4g2q0AB.css">
 </head>
 <body>
   <!-- Studio Intro Animation -->
@@ -53,7 +53,7 @@
           <div id="pvp-vs-left-skills" class="pvp-vs-skills-list"></div>
         </div>
         <div class="pvp-vs-center-emblem">
-          <div class="pvp-vs-badge">VS</div>
+          <div id="pvp-vs-center-badge" class="pvp-vs-badge">VS</div>
         </div>
         <div id="pvp-vs-card-right" class="pvp-vs-fighter right">
           <span id="pvp-vs-right-badge" class="pvp-vs-side-badge rival">OPPONENT</span>
@@ -253,7 +253,7 @@
       <div class="menu-buttons">
         <button type="button" id="menu-btn-resume" class="btn btn-primary btn-lg medieval-btn resume-menu-btn" hidden>Resume Quest</button>
         <button type="button" id="menu-btn-play" class="btn btn-primary btn-lg medieval-btn">New Quest</button>
-        <button type="button" id="menu-btn-pvp" class="btn btn-secondary btn-lg medieval-btn pvp-menu-btn">PvP Arena (1v1)</button>
+        <button type="button" id="menu-btn-pvp" class="btn btn-secondary btn-lg medieval-btn pvp-menu-btn">Multiplayer</button>
         <button type="button" id="menu-btn-settings" class="btn btn-secondary btn-lg medieval-btn">Settings</button>
         <button type="button" id="menu-btn-exit" class="btn btn-secondary btn-lg medieval-btn exit-menu-btn">Exit</button>
       </div>
@@ -421,6 +421,44 @@
               <div id="boss-hud-fill" class="boss-hud-fill" style="width:100%"></div>
               <span id="boss-hud-hp-text" class="boss-hud-hp-text">100 / 100</span>
               <span id="boss-hud-mult" class="boss-hud-mult">x2</span>
+            </div>
+          </div>
+          <!-- Dedicated 2-Player Co-op Boss Raid HUD -->
+          <div id="coop-raid-hud" class="coop-raid-hud" hidden>
+            <div class="coop-party-panel">
+              <div class="coop-hero-row" id="coop-p1-row">
+                <div class="coop-hero-head">
+                  <strong id="coop-p1-name">Hero 1</strong>
+                  <span id="coop-p1-class" class="coop-hero-class">Class</span>
+                </div>
+                <div class="coop-hero-hp-track">
+                  <div id="coop-p1-hp-fill" class="coop-hero-hp-fill" style="width:100%"></div>
+                  <span id="coop-p1-hp-text" class="coop-hero-hp-text">1000 / 1000</span>
+                </div>
+              </div>
+              <div class="coop-hero-row" id="coop-p2-row">
+                <div class="coop-hero-head">
+                  <strong id="coop-p2-name">Hero 2</strong>
+                  <span id="coop-p2-class" class="coop-hero-class">Class</span>
+                </div>
+                <div class="coop-hero-hp-track">
+                  <div id="coop-p2-hp-fill" class="coop-hero-hp-fill" style="width:100%"></div>
+                  <span id="coop-p2-hp-text" class="coop-hero-hp-text">1000 / 1000</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="coop-boss-panel">
+              <div class="coop-boss-meta">
+                <span id="coop-boss-wave" class="coop-boss-wave">BOSS 1/4</span>
+                <strong id="coop-boss-name" class="coop-boss-name">King Grak, Goblin Usurper</strong>
+                <span id="coop-boss-phase" class="coop-boss-phase" hidden>PHASE 2</span>
+                <span id="coop-boss-timer" class="coop-boss-timer">00:00</span>
+              </div>
+              <div class="coop-boss-hp-track">
+                <div id="coop-boss-hp-fill" class="coop-boss-hp-fill" style="width:100%"></div>
+                <span id="coop-boss-hp-text" class="coop-boss-hp-text">1,898 / 1,898</span>
+              </div>
             </div>
           </div>
           <!-- Street Fighter Style PvP HUD -->
@@ -1397,18 +1435,101 @@
     </div>
   </dialog>
 
+  <!-- Multiplayer 3-Card Mode Select Hub -->
+  <dialog id="mp-hub-dialog" class="pixel-dialog" closedby="any" aria-labelledby="mp-hub-title">
+    <div class="dialog-card pvp-card pixel-quest-card mp-hub-card-shell">
+      <div class="dialog-header pvp-window-header">
+        <div class="pvp-header-left">
+          <div>
+            <span class="eyebrow">Multiplayer Arena</span>
+            <h1 id="mp-hub-title">Choose Mode</h1>
+          </div>
+        </div>
+        <div class="pvp-header-right">
+          <form method="dialog">
+            <button type="submit" value="close" class="btn btn-secondary btn-sm" autofocus>
+              <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              <span>Close</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="mp-hub-carousel-wrap">
+        <button type="button" id="mp-hub-prev" class="mp-hub-nav prev" aria-label="Previous mode">‹</button>
+        <div id="mp-hub-track" class="mp-hub-grid" role="group" aria-label="Multiplayer Modes">
+          <button type="button" class="mp-hub-card pvp is-active" data-mp-mode="pvp">
+            <img class="mp-hub-bg" src="./assets/crimson_courtyard_1795795340338-BuJdXs7L.jpg" alt="" aria-hidden="true" />
+            <span class="mp-hub-pill">🌐 Online · 📡 LAN</span>
+            <div class="mp-hub-body">
+              <span class="mp-hub-emblem" aria-hidden="true">⚔️</span>
+              <h2>PvP</h2>
+              <span class="mp-hub-sub">1v1 Arena Duel</span>
+              <p>Battle real players Online or on Wi-Fi LAN in Best-of-3 rounds with balanced 1,000 HP stats.</p>
+            </div>
+            <span class="mp-hub-cta">Enter PvP Lobby →</span>
+          </button>
+
+          <button type="button" class="mp-hub-card solo" data-mp-mode="solo">
+            <img class="mp-hub-bg" src="./assets/abyssal_sanctum_arena_1795795331171-DjvHJd_R.jpg" alt="" aria-hidden="true" />
+            <span class="mp-hub-pill">🤖 Offline · 🧪 Sandbox</span>
+            <div class="mp-hub-body">
+              <span class="mp-hub-emblem" aria-hidden="true">🤖</span>
+              <h2>Solo-AI PvP</h2>
+              <span class="mp-hub-sub">AI Sparring &amp; Sandbox</span>
+              <p>Practice 1v1 matchups offline against tactical AI or test builds with No Cooldown.</p>
+            </div>
+            <span class="mp-hub-cta">Play Solo vs AI →</span>
+          </button>
+
+          <button type="button" class="mp-hub-card coop" data-mp-mode="coop">
+            <img class="mp-hub-bg" src="./assets/sunken_foundry_crucible_1795795321692-BEOVfHBE.jpg" alt="" aria-hidden="true" />
+            <span class="mp-hub-pill">🛡️ 2-Player Co-op</span>
+            <div class="mp-hub-body">
+              <span class="mp-hub-emblem" aria-hidden="true">🛡️</span>
+              <h2>Co-op Raid Boss</h2>
+              <span class="mp-hub-sub">Act Bosses &amp; Gauntlet</span>
+              <p>Team up with an ally against Act I–IV Bosses or the 4-Boss Gauntlet with Ally Revives &amp; +4 Shards.</p>
+            </div>
+            <span class="mp-hub-cta">Enter Co-op Raid →</span>
+          </button>
+
+          <button type="button" class="mp-hub-card hookwars" data-mp-mode="hookwars">
+            <img class="mp-hub-bg" src="./assets/goblin_catacombs_pit_1795795312387-BSk1DCNi.jpg" alt="" aria-hidden="true" />
+            <span class="mp-hub-pill">🪝 Split-River</span>
+            <div class="mp-hub-body">
+              <span class="mp-hub-emblem" aria-hidden="true">🪝</span>
+              <h2>Hook Wars</h2>
+              <span class="mp-hub-sub">Split-River Hook Duel</span>
+              <p>Stay on your side of the river and land Meat Hooks across the chasm. Most Hook Kills in 1–5 min wins!</p>
+            </div>
+            <span class="mp-hub-cta">Enter Hook Wars →</span>
+          </button>
+        </div>
+        <button type="button" id="mp-hub-next" class="mp-hub-nav next" aria-label="Next mode">›</button>
+      </div>
+      <div id="mp-hub-dots" class="mp-hub-dots" role="tablist" aria-label="Mode slides">
+        <button type="button" class="mp-hub-dot is-active" data-mp-slide="0" aria-label="PvP"></button>
+        <button type="button" class="mp-hub-dot" data-mp-slide="1" aria-label="Solo-AI PvP"></button>
+        <button type="button" class="mp-hub-dot" data-mp-slide="2" aria-label="Co-op Raid Boss"></button>
+        <button type="button" class="mp-hub-dot" data-mp-slide="3" aria-label="Hook Wars"></button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Multiplayer 1v1 PvP Arena Modal -->
   <dialog id="pvp-dialog" class="pixel-dialog" aria-labelledby="pvp-dialog-title">
     <div id="pvp-card" class="dialog-card pvp-card pixel-quest-card">
       <div class="dialog-header pvp-window-header">
         <div class="pvp-header-left">
           <div>
-            <span class="eyebrow">1v1 Arena</span>
+            <span id="pvp-dialog-eyebrow" class="eyebrow">1v1 Arena</span>
             <h1 id="pvp-dialog-title">PvP Dungeon</h1>
           </div>
           <span id="pvp-conn-pill" class="pvp-conn-pill offline">Offline</span>
         </div>
         <div class="pvp-header-right">
+          <button type="button" id="btn-pvp-back-modes" class="btn btn-secondary btn-sm">← Modes</button>
           <button type="button" id="btn-pvp-guide-open" class="btn btn-secondary btn-sm">
             <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 3.5A2 2 0 0 1 4.5 2H8v11H4.5a2 2 0 0 0-2 2V3.5Z"/><path d="M13.5 3.5A2 2 0 0 0 11.5 2H8v11h3.5a2 2 0 0 1 2 2V3.5Z"/></svg>
             <span>How to Play (?)</span>
@@ -1531,6 +1652,33 @@
                     <label for="pvp-room-name">Room Name <span class="pvp-required" aria-hidden="true">*</span></label>
                     <input id="pvp-room-name" type="text" maxlength="26" required aria-describedby="pvp-room-name-error" placeholder="e.g. Friday Duel" autocomplete="off" autocorrect="off" spellcheck="false" />
                     <div id="pvp-room-name-error" class="pvp-field-error" aria-live="polite" hidden>Please enter a room name.</div>
+                  </div>
+                  <div id="pvp-room-mode-field" class="pvp-field">
+                    <label for="pvp-room-mode">Game Mode</label>
+                    <select id="pvp-room-mode" class="pvp-solo-select">
+                      <option value="pvp" selected>⚔️ 1v1 PvP Duel</option>
+                      <option value="coop">🛡️ Co-op Boss Raid (2P)</option>
+                    </select>
+                  </div>
+                  <div id="pvp-coop-boss-field" class="pvp-field" hidden>
+                    <label for="pvp-coop-boss">Raid Target</label>
+                    <select id="pvp-coop-boss" class="pvp-solo-select">
+                      <option value="gauntlet" selected>🔥 4-Boss Gauntlet (Act I → IV)</option>
+                      <option value="royal_goblin">Act I · Royal Goblin</option>
+                      <option value="foundry_executioner">Act II · Foundry Executioner</option>
+                      <option value="void_king">Act III · Void King</option>
+                      <option value="mirror_self">Act IV · Mirror Self</option>
+                    </select>
+                  </div>
+                  <div id="pvp-hook-time-field" class="pvp-field" hidden>
+                    <label for="pvp-hook-time">Match Time Limit (Most Hooks Wins)</label>
+                    <select id="pvp-hook-time" class="pvp-solo-select">
+                      <option value="1">1 Minute</option>
+                      <option value="2" selected>2 Minutes</option>
+                      <option value="3">3 Minutes</option>
+                      <option value="4">4 Minutes</option>
+                      <option value="5">5 Minutes</option>
+                    </select>
                   </div>
                   <div class="pvp-field">
                     <label for="pvp-room-pass">Password <span class="hint-text">(optional)</span></label>
@@ -1663,6 +1811,33 @@
           <div class="pvp-room-config">
             <div id="pvp-room-meta" class="pvp-room-map-details hint-text">Map: Goblin Catacombs Pit</div>
             <div id="pvp-host-map-bar" class="pvp-host-map-bar" hidden>
+              <div id="pvp-host-mode-row" class="pvp-host-mode-row">
+                <label for="pvp-room-mode-select" class="pvp-host-map-label">Mode:</label>
+                <select id="pvp-room-mode-select" class="pvp-solo-select pvp-room-coop-select">
+                  <option value="pvp">⚔️ 1v1 PvP Duel</option>
+                  <option value="coop">🛡️ Co-op Boss Raid (2P)</option>
+                </select>
+                <div id="pvp-host-coop-boss-wrap" class="pvp-host-coop-boss-inline" hidden>
+                  <label for="pvp-room-coop-boss" class="pvp-host-map-label">Boss:</label>
+                  <select id="pvp-room-coop-boss" class="pvp-solo-select pvp-room-coop-select">
+                    <option value="gauntlet">🔥 4-Boss Gauntlet (Act I → IV)</option>
+                    <option value="royal_goblin">Act I · Royal Goblin</option>
+                    <option value="foundry_executioner">Act II · Foundry Executioner</option>
+                    <option value="void_king">Act III · Void King</option>
+                    <option value="mirror_self">Act IV · Mirror Self</option>
+                  </select>
+                </div>
+                <div id="pvp-host-hook-time-wrap" class="pvp-host-coop-boss-inline" hidden>
+                  <label for="pvp-room-hook-time" class="pvp-host-map-label">Time Limit:</label>
+                  <select id="pvp-room-hook-time" class="pvp-solo-select pvp-room-coop-select">
+                    <option value="1">1 Minute</option>
+                    <option value="2">2 Minutes</option>
+                    <option value="3">3 Minutes</option>
+                    <option value="4">4 Minutes</option>
+                    <option value="5">5 Minutes</option>
+                  </select>
+                </div>
+              </div>
               <span class="pvp-host-map-label">Arena:</span>
               <div id="pvp-room-map-grid" class="pvp-room-map-grid" role="group" aria-label="Select Arena Map"></div>
             </div>
@@ -1674,6 +1849,14 @@
       <div id="pvp-window-footer" class="pvp-window-footer">
         <div id="pvp-footer-hint" class="pvp-footer-hint">Select a room above to join, or host your own match.</div>
         <div class="pvp-footer-actions">
+          <button type="button" id="btn-pvp-start-hook-bot" class="btn btn-secondary" hidden>
+            <span aria-hidden="true">🤖</span>
+            <span>Solo vs Hook Bot</span>
+          </button>
+          <button type="button" id="btn-pvp-start-coop-bot" class="btn btn-secondary" hidden>
+            <span aria-hidden="true">🤖</span>
+            <span>Solo + AI Ally</span>
+          </button>
           <button type="button" id="btn-pvp-start-sandbox" class="btn btn-secondary" hidden>
             <span aria-hidden="true">🧪</span>
             <span>Skill Sandbox</span>

@@ -809,6 +809,295 @@ export function renderFrame(ts) {
     }
   }
 
+  // Co-op Sanctum Shrines & Twin Rune Overload Seals
+  if (s.isCoopRaid && Array.isArray(lvl.coopShrines)) {
+    for (const sh of lvl.coopShrines) {
+      const sx = sh.x * TILE_SIZE;
+      const sy = sh.y * TILE_SIZE;
+      const ready = (sh.cd || 0) <= 0;
+      const pulse = ready ? 0.65 + 0.35 * Math.sin(ts * 0.006) : 0.25;
+      ctx.save();
+      ctx.fillStyle = ready ? (sh.side === "west" ? `rgba(74, 222, 128, ${0.22 * pulse})` : `rgba(251, 191, 36, ${0.22 * pulse})`) : "rgba(71, 85, 105, 0.22)";
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ready ? (sh.color || "#fbbf24") : "#64748b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = ready ? "#f8fafc" : "#94a3b8";
+      ctx.fillText(ready ? (sh.side === "west" ? "HEAL" : "FURY") : `${Math.ceil(sh.cd)}s`, sx, sy - 18);
+      ctx.restore();
+    }
+  }
+  if (s.isCoopRaid && s.coopSeals?.active && Array.isArray(s.coopSeals.spots)) {
+    const pulse = 0.65 + 0.35 * Math.sin(ts * 0.01);
+    for (const spot of s.coopSeals.spots) {
+      const rx = spot.x * TILE_SIZE;
+      const ry = spot.y * TILE_SIZE;
+      ctx.save();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${pulse})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(rx, ry, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+      ctx.beginPath();
+      ctx.arc(rx, ry, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "bold 8px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#bae6fd";
+      ctx.fillText("RUNE SEAL", rx, ry - 26);
+      ctx.restore();
+    }
+  }
+
+  // Hook Wars 2.5D Warcraft-Style Elevated Grass Banks, Cliff Shore, Sunken River & Meat Hook Sprites
+  if (s.isHookWars && Array.isArray(lvl.hookRiverX)) {
+    const r0 = lvl.rooms?.[0];
+    if (r0) {
+      const riverLeft = lvl.hookRiverX[0];
+      const riverRight = lvl.hookRiverX[lvl.hookRiverX.length - 1];
+      // 1. Elevated grass banks + dirt shoreline + 2.5D stone pillars
+      for (let ty = r0.y; ty < r0.y + r0.h; ty++) {
+        for (let tx = r0.x; tx < r0.x + r0.w; tx++) {
+          const tile = lvl.grid[ty]?.[tx];
+          const px = tx * TILE_SIZE;
+          const py = ty * TILE_SIZE;
+          if (tile === TILE.FLOOR) {
+            const isShore = tx === riverLeft - 1 || tx === riverRight + 1;
+            ctx.fillStyle = isShore
+              ? ((tx + ty) % 2 === 0 ? "rgba(168, 108, 48, 0.84)" : "rgba(146, 90, 38, 0.84)")
+              : ((tx + ty) % 2 === 0 ? "rgba(38, 152, 42, 0.68)" : "rgba(29, 128, 34, 0.68)");
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            if (!isShore && ((tx * 17 + ty * 31) % 4 === 0)) {
+              ctx.fillStyle = "rgba(134, 239, 172, 0.28)";
+              ctx.fillRect(px + 6, py + 7, 4, 2);
+              ctx.fillRect(px + 20, py + 21, 3, 2);
+            }
+            // 2.5D shoreline lip highlight
+            if (tx === riverLeft - 1) {
+              ctx.fillStyle = "rgba(253, 230, 138, 0.28)";
+              ctx.fillRect(px + TILE_SIZE - 4, py, 4, TILE_SIZE);
+            } else if (tx === riverRight + 1) {
+              ctx.fillStyle = "rgba(253, 230, 138, 0.28)";
+              ctx.fillRect(px, py, 4, TILE_SIZE);
+            }
+          } else if (tile === TILE.WALL && tx !== riverLeft && tx !== riverRight) {
+            // 2.5D Raised Stone Pillar (drop shadow + front stone face + beveled top cap)
+            ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+            ctx.fillRect(px + 4, py + 6, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(px, py + 8, TILE_SIZE, TILE_SIZE - 8);
+            ctx.fillStyle = "#475569";
+            ctx.fillRect(px, py - 6, TILE_SIZE, TILE_SIZE - 4);
+            ctx.strokeStyle = "#94a3b8";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(px + 1, py - 5, TILE_SIZE - 2, TILE_SIZE - 6);
+          }
+        }
+      }
+
+      // 2. Sunken 2.5D River with cliff drop-offs, water gradient, shadow & flowing ripples
+      const rx = riverLeft * TILE_SIZE;
+      const rw = lvl.hookRiverX.length * TILE_SIZE;
+      const ry = r0.y * TILE_SIZE;
+      const rh = r0.h * TILE_SIZE;
+      ctx.save();
+      const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
+      grad.addColorStop(0, "rgba(12, 74, 110, 0.94)");
+      grad.addColorStop(0.5, "rgba(2, 132, 199, 0.88)");
+      grad.addColorStop(1, "rgba(12, 74, 110, 0.94)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(rx, ry, rw, rh);
+
+      // 2.5D Cliff Bank Drop-off Walls + Water Shadows
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(rx, ry, 7, rh);
+      ctx.fillRect(rx + rw - 7, ry, 7, rh);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+      ctx.fillRect(rx + 7, ry, 10, rh);
+      ctx.fillRect(rx + rw - 17, ry, 10, rh);
+
+      // Flowing water ripples & shoreline foam
+      const flowY = (ts * 0.045) % 34;
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.42)";
+      ctx.lineWidth = 1.8;
+      for (let wy = ry + flowY; wy < ry + rh - 8; wy += 34) {
+        ctx.beginPath();
+        ctx.moveTo(rx + 12, wy);
+        ctx.quadraticCurveTo(rx + rw * 0.5, wy + 6, rx + rw - 12, wy);
+        ctx.stroke();
+      }
+      // 2.5D Outer Stone Cliff Walls framing the top & bottom of the arena
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE - 10, r0.w * TILE_SIZE, 10);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(r0.x * TILE_SIZE, (r0.y + r0.h) * TILE_SIZE, r0.w * TILE_SIZE, 12);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE, r0.w * TILE_SIZE, 6);
+      ctx.restore();
+    }
+
+    // Destructible Cover Crates
+    if (Array.isArray(lvl.hookCrates)) {
+      for (const c of lvl.hookCrates) {
+        if (c.broken) continue;
+        const cxPx = c.x * TILE_SIZE + 4;
+        const cyPx = c.y * TILE_SIZE + 4;
+        const cw = TILE_SIZE - 8;
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.34)";
+        ctx.fillRect(cxPx + 2, cyPx + cw - 2, cw, 6);
+        ctx.fillStyle = "#92400e";
+        ctx.fillRect(cxPx, cyPx - 4, cw, cw);
+        ctx.fillStyle = "#b45309";
+        ctx.fillRect(cxPx + 2, cyPx - 2, cw - 4, cw - 8);
+        ctx.strokeStyle = "#451a03";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cxPx, cyPx - 4, cw, cw);
+        ctx.beginPath();
+        ctx.moveTo(cxPx + 3, cyPx - 1);
+        ctx.lineTo(cxPx + cw - 3, cyPx + cw - 7);
+        ctx.moveTo(cxPx + cw - 3, cyPx - 1);
+        ctx.lineTo(cxPx + 3, cyPx + cw - 7);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Center River Rune (spawned or being reeled in)
+    const activeRune = s.hookWarsRune || (s.hookWarsHooks || []).find((h) => h.latchedRune)?.latchedRune;
+    if (activeRune) {
+      const rx = activeRune.x * TILE_SIZE;
+      const ry = activeRune.y * TILE_SIZE - 4 + Math.sin(ts * 0.006) * 3;
+      const rc = activeRune.color || "#38bdf8";
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.beginPath();
+      ctx.ellipse(rx, activeRune.y * TILE_SIZE + 6, 13, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rc;
+      ctx.shadowColor = rc;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(activeRune.name || "RUNE", rx, ry - 12);
+      ctx.restore();
+    }
+
+    // Subtle Aim Guide Line when ready to hook
+    if (!s.hookWarsInFlight && s.player && s.player.hp > 0 && Number.isFinite(s.player.aimAngle)) {
+      const p = s.player;
+      const guideLen = (s.hookWarsBuff === "long" ? 21.5 : 16.5) * TILE_SIZE;
+      const gx0 = p.x * TILE_SIZE;
+      const gy0 = p.y * TILE_SIZE - 4;
+      const gx1 = gx0 + Math.cos(p.aimAngle) * guideLen;
+      const gy1 = gy0 + Math.sin(p.aimAngle) * guideLen;
+      ctx.save();
+      ctx.strokeStyle =
+        s.hookWarsBuff === "crimson"
+          ? "rgba(244, 63, 94, 0.34)"
+          : s.hookWarsBuff === "haste"
+            ? "rgba(56, 189, 248, 0.34)"
+            : s.hookWarsBuff === "long"
+              ? "rgba(168, 85, 247, 0.34)"
+              : "rgba(250, 204, 21, 0.22)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(gx0, gy0);
+      ctx.lineTo(gx1, gy1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const drawHookStrip = (img, px, py, sizeW, sizeH, rot, frameIdx = 0) => {
+      if (!img) return false;
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (!iw || !ih) return false;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      if (iw >= ih * 2) {
+        const frames = Math.max(1, Math.floor(iw / ih));
+        const f = ((frameIdx % frames) + frames) % frames;
+        ctx.drawImage(img, f * ih, 0, ih, ih, -sizeW * 0.5, -sizeH * 0.5, sizeW, sizeH);
+      } else {
+        ctx.drawImage(img, -sizeW * 0.5, -sizeH * 0.5, sizeW, sizeH);
+      }
+      ctx.restore();
+      return true;
+    };
+
+    const hookAnimIdx = Math.floor(ts * 0.016);
+    for (const hk of s.hookWarsHooks || []) {
+      const sx = hk.startX * TILE_SIZE;
+      const sy = hk.startY * TILE_SIZE - 8;
+      const ex = hk.x * TILE_SIZE;
+      const ey = hk.y * TILE_SIZE - 8;
+      const lenPx = Math.hypot(ex - sx, ey - sy);
+
+      // 2.5D aerial shadow cast onto grass/water below the flying hook
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 14);
+      ctx.lineTo(ex, ey + 14);
+      ctx.stroke();
+      ctx.restore();
+
+      const chainImg = assets.reaver_hook_chain;
+      if (chainImg && (chainImg.naturalWidth || chainImg.width)) {
+        const segStep = 13;
+        const steps = Math.max(1, Math.floor(lenPx / segStep));
+        for (let st = 1; st < steps; st++) {
+          const t = st / steps;
+          drawHookStrip(chainImg, sx + (ex - sx) * t, sy + (ey - sy) * t, 16, 9, hk.angle, 0);
+        }
+      } else {
+        ctx.save();
+        ctx.strokeStyle = hk.latched ? "#f43f5e" : "#cbd5e1";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (!hk.travelSprite) {
+        hk.travelSprite = Math.random() < 0.5 ? "reaver_hook_spin" : "reaver_hook_clamp";
+      }
+      const headImg = hk.latched
+        ? (assets.reaver_hook_clamp || assets.reaver_hook_head)
+        : (assets[hk.travelSprite] || assets.reaver_hook_spin || assets.reaver_hook_clamp || assets.reaver_hook_head);
+      if (hk.latched && assets.reaver_hook_latch) {
+        drawHookStrip(assets.reaver_hook_latch, ex, ey, 34, 34, hk.angle, hookAnimIdx);
+      }
+      if (!drawHookStrip(headImg, ex, ey, 28, 28, hk.angle, hookAnimIdx)) {
+        ctx.save();
+        ctx.fillStyle = hk.latched ? "#f43f5e" : "#facc15";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
   // PvP Arena Power-Up Vials (color-coded glass flasks with floating buff label)
   if (s.isPvp && Array.isArray(s.pvpPowerups)) {
     for (const pu of s.pvpPowerups) {
@@ -1219,11 +1508,23 @@ export function renderFrame(ts) {
     if (e.isSheet) {
       let spriteKey = e.sprite;
       if (e.anim === "combo" && e.comboSprite) spriteKey = e.comboSprite;
+      else if (e.anim === "cast" && e.castSprite) spriteKey = e.castSprite;
       else if (e.anim === "channel" && e.channelSprite) spriteKey = e.channelSprite;
       else if (e.anim === "dash" && e.dashSprite) spriteKey = e.dashSprite;
       else if (e.anim === "attack" && e.attackSprite) spriteKey = e.attackSprite;
       else if (e.anim === "walk" && e.walkSprite) spriteKey = e.walkSprite;
-      drawSheetFrame(ctx, assets[spriteKey] || assets[e.sprite], animFrame, dx, dy, drawW, drawH, e.facingLeft, e.sheetFw || null);
+      const spr = assets[spriteKey] || assets[e.sprite];
+      if (spr && (spr.naturalWidth || spr.width || 0) <= (spr.naturalHeight || spr.height || 0) * 1.25 && !e.sheetFw) {
+        if (e.facingLeft) {
+          ctx.translate(dx + drawW, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(spr, 0, 0, drawW, drawH);
+        } else {
+          ctx.drawImage(spr, dx, dy, drawW, drawH);
+        }
+      } else {
+        drawSheetFrame(ctx, spr, animFrame, dx, dy, drawW, drawH, e.facingLeft, e.sheetFw || null);
+      }
     } else if (assets[e.sprite]) {
       if (e.facingLeft && e.id !== "slime") {
         ctx.translate(dx + drawW, dy);
@@ -1373,7 +1674,7 @@ export function renderFrame(ts) {
       const barW = e.isPvpPlayer ? 36 : e.isElite ? 30 : 26;
       ctx.fillStyle = "#111";
       ctx.fillRect(cx - barW / 2, cy - size / 2 - 6, barW, 4);
-      ctx.fillStyle = e.isPvpPlayer ? "#f87171" : e.isElite ? e.eliteColor : "#ef4444";
+      ctx.fillStyle = e.isCoopAlly ? "#4ade80" : e.isPvpPlayer ? "#f87171" : e.isElite ? e.eliteColor : "#ef4444";
       ctx.fillRect(cx - barW / 2, cy - size / 2 - 6, barW * hpPct, 4);
     }
     if (e.isPvpPlayer) {
@@ -1381,17 +1682,37 @@ export function renderFrame(ts) {
       ctx.font = "bold 9px sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#000";
-      ctx.fillText(e.name || "Rival", cx + 1, cy - size / 2 - 9);
-      ctx.fillStyle = "#fca5a5";
-      ctx.fillText(e.name || "Rival", cx, cy - size / 2 - 10);
+      ctx.fillText(e.name || (e.isCoopAlly ? "Ally" : "Rival"), cx + 1, cy - size / 2 - 9);
+      ctx.fillStyle = e.isCoopAlly ? "#86efac" : "#fca5a5";
+      ctx.fillText(e.name || (e.isCoopAlly ? "Ally" : "Rival"), cx, cy - size / 2 - 10);
+      if (e.isDowned) {
+        const pulse = 0.65 + 0.35 * Math.sin(ts * 0.008);
+        ctx.strokeStyle = `rgba(74, 222, 128, ${pulse})`;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if ((e.reviveProgress || 0) > 0) {
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, e.reviveProgress));
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#fde047";
+        ctx.fillText(e.reviveProgress > 0 ? `REVIVING ${Math.round(e.reviveProgress * 100)}%` : "DOWNED (STAND NEAR)", cx, cy + 28);
+      }
       ctx.restore();
     }
   }
 
   // Hero Rendering (Arcane Archmage, Gilded Knight, and Sylvan Ranger all matched at heroDrawSize = 40)
   const p = s.player;
-  const heroPrefix =
-    p.heroClass === "mage"
+  const heroPrefix = s.isHookWars
+    ? "reaver_hook"
+    : p.heroClass === "mage"
       ? "mage"
       : p.heroClass === "ranger" || p.heroClass === "soldier"
         ? "ranger"

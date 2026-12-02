@@ -1,6 +1,6 @@
 import { sfx } from "../core/audio.js";
 import { drawSheetFrame } from "../core/assets.js";
-import { CLASS_DEFAULT_LOADOUTS, DEFAULT_LOADOUT, HERO_CLASSES, ITEMS, SPELLS } from "../data/data.js";
+import { CLASS_DEFAULT_LOADOUTS, DEFAULT_LOADOUT, ENEMIES, HERO_CLASSES, ITEMS, SPELLS } from "../data/data.js";
 import { MAP_H, MAP_W, TILE, computeFOV } from "../gameplay/dungeon.js";
 import {
   addFloat,
@@ -386,6 +386,256 @@ export function buildPvpArenaLevel(mapId = 0) {
   };
 }
 
+export const COOP_BOSS_ACT_MAP = {
+  royal_goblin: 1,
+  foundry_executioner: 2,
+  void_king: 3,
+  mirror_self: 4,
+};
+
+export function applyCoopSanctumTheme(level, bossId) {
+  if (!level) return;
+  const actId = COOP_BOSS_ACT_MAP[bossId] || 1;
+  const floorTileIdx = actId === 2 ? 1 : actId === 3 ? 3 : 0;
+  level.act = {
+    id: actId,
+    name: "Shattered Crown Sanctum",
+    floorTileIdx,
+    accentTileIdx: 0,
+  };
+  level.pvpMap = {
+    id: actId - 1,
+    name: "Shattered Crown Sanctum",
+    subtitle: "2P Co-op Boss Sanctum",
+    floorTileIdx,
+    accentTileIdx: 0,
+  };
+}
+
+/**
+ * Build a dedicated 28x20 octagonal Boss Sanctum map from scratch for 2-Player Co-op Raid.
+ * Includes 4 diagonal Rune Pillars, 8 Light2D torches, 2 flanking Co-op Shrines,
+ * and Twin Rune Overload Seal anchor coordinates for Phase 2 staggers.
+ */
+export function buildCoopSanctumLevel(bossId = "royal_goblin") {
+  const w = 28;
+  const h = 20;
+  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.WALL));
+  const explored = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+  const visible = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+
+  const x0 = Math.floor((MAP_W - w) / 2);
+  const y0 = Math.floor((MAP_H - h) / 2);
+  const x1 = x0 + w - 1;
+  const y1 = y0 + h - 1;
+  const cx = Math.floor((x0 + x1) / 2);
+  const cy = Math.floor((y0 + y1) / 2);
+
+  // Octagonal citadel floor (3-tile chamfered corners)
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dxCorner = Math.min(x - x0, x1 - x);
+      const dyCorner = Math.min(y - y0, y1 - y);
+      const isCornerCut = dxCorner + dyCorner < 3;
+      grid[y][x] = isCornerCut ? TILE.WALL : TILE.FLOOR;
+      explored[y][x] = true;
+      visible[y][x] = false;
+    }
+  }
+  for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) {
+    for (let x = Math.max(0, x0 - 1); x <= Math.min(MAP_W - 1, x1 + 1); x++) {
+      explored[y][x] = true;
+      visible[y][x] = false;
+    }
+  }
+
+  const setWall = (wx, wy) => {
+    if (wx > x0 && wx < x1 && wy > y0 && wy < y1) {
+      grid[wy][wx] = TILE.WALL;
+    }
+  };
+
+  // 4 diagonal Rune Pillars for kiting beams/projectiles while keeping the center Boss Dais open
+  for (const [px, py] of [
+    [cx - 5, cy - 3],
+    [cx + 5, cy - 3],
+    [cx - 5, cy + 3],
+    [cx + 5, cy + 3],
+  ]) {
+    setWall(px, py);
+  }
+
+  const props = [];
+  const addProp = (prop) => {
+    if (grid[prop.y]?.[prop.x] === TILE.FLOOR) props.push(prop);
+  };
+
+  // 8 Cardinal & Alcove Light2D torches
+  for (const [tx, ty] of [
+    [cx - 4, y0],
+    [cx + 4, y0],
+    [cx - 4, y1],
+    [cx + 4, y1],
+    [x0, cy - 3],
+    [x0, cy + 3],
+    [x1, cy - 3],
+    [x1, cy + 3],
+  ]) {
+    addProp({ kind: "torch", x: tx, y: ty, solid: false });
+  }
+
+  const spawns = [
+    { x: cx - 3, y: y1 - 2 },
+    { x: cx + 3, y: y1 - 2 },
+  ];
+
+  // 2 Flanking Co-op Sanctum Shrines (West = Team Heal Pulse, East = Team Fury)
+  const coopShrines = [
+    {
+      side: "west",
+      x: cx - 10 + 0.5,
+      y: cy + 0.5,
+      label: "Sanctum Mending Brazier",
+      color: "#4ade80",
+      cd: 0,
+      maxCd: 25,
+    },
+    {
+      side: "east",
+      x: cx + 10 + 0.5,
+      y: cy + 0.5,
+      label: "Sanctum Fury Brazier",
+      color: "#fbbf24",
+      cd: 0,
+      maxCd: 25,
+    },
+  ];
+
+  // Twin Rune Overload Seal positions (activated during Phase 2)
+  const coopSealSpots = [
+    { side: "west", x: cx - 7 + 0.5, y: cy + 1 + 0.5 },
+    { side: "east", x: cx + 7 + 0.5, y: cy + 1 + 0.5 },
+  ];
+
+  const level = {
+    floor: 1,
+    isPvp: true,
+    isCoopSanctum: true,
+    isBossFloor: true,
+    grid,
+    explored,
+    visible,
+    rooms: [{ id: 0, x: x0, y: y0, w, h, cx, cy }],
+    playerStart: spawns[0],
+    pvpSpawns: spawns,
+    coopBossSpawn: { x: cx + 0.5, y: y0 + 4.5 },
+    coopShrines,
+    coopSealSpots,
+    pvpPowerupSpots: [],
+    pvpHazards: [],
+    ambientProps: [],
+    stairsPos: null,
+    props,
+    traps: [],
+    enemies: [],
+    npcs: [],
+    shops: [],
+    groundItems: [],
+  };
+  applyCoopSanctumTheme(level, bossId);
+  return level;
+}
+
+export function buildHookWarsLevel() {
+  const w = 24;
+  const h = 16;
+  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.WALL));
+  const explored = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+  const visible = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+
+  const x0 = Math.floor((MAP_W - w) / 2);
+  const y0 = Math.floor((MAP_H - h) / 2);
+  const x1 = x0 + w - 1;
+  const y1 = y0 + h - 1;
+  const cx = Math.floor((x0 + x1) / 2);
+  const cy = Math.floor((y0 + y1) / 2);
+
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      // 2-tile uncrossable center river divide (x === cx || x === cx + 1)
+      const isRiver = x === cx || x === cx + 1;
+      grid[y][x] = isRiver ? TILE.WALL : TILE.FLOOR;
+      explored[y][x] = true;
+      visible[y][x] = true;
+    }
+  }
+  for (let y = Math.max(0, y0 - 1); y <= Math.min(MAP_H - 1, y1 + 1); y++) {
+    for (let x = Math.max(0, x0 - 1); x <= Math.min(MAP_W - 1, x1 + 1); x++) {
+      explored[y][x] = true;
+      visible[y][x] = true;
+    }
+  }
+
+  // Symmetric cover pillars on each side
+  for (const [px, py] of [
+    [cx - 5, cy - 3],
+    [cx - 5, cy + 3],
+    [cx + 6, cy - 3],
+    [cx + 6, cy + 3],
+  ]) {
+    if (grid[py]?.[px] === TILE.FLOOR) grid[py][px] = TILE.WALL;
+  }
+
+  const props = [];
+  for (const [tx, ty] of [
+    [x0 + 1, y0],
+    [x1 - 1, y0],
+    [x0 + 1, y1],
+    [x1 - 1, y1],
+  ]) {
+    if (grid[ty]?.[tx] === TILE.FLOOR) props.push({ kind: "torch", x: tx, y: ty, solid: false });
+  }
+
+  const spawns = [
+    { x: x0 + 3, y: cy },
+    { x: x1 - 3, y: cy },
+  ];
+
+  const hookCrates = [
+    { id: 0, x: cx - 3, y: cy - 4, broken: false, respawnTimer: 0 },
+    { id: 1, x: cx - 3, y: cy + 4, broken: false, respawnTimer: 0 },
+    { id: 2, x: cx + 4, y: cy - 4, broken: false, respawnTimer: 0 },
+    { id: 3, x: cx + 4, y: cy + 4, broken: false, respawnTimer: 0 },
+  ];
+
+  return {
+    floor: 1,
+    isPvp: true,
+    isHookWars: true,
+    hookRiverX: [cx, cx + 1],
+    hookCrates,
+    pvpMap: { id: 0, name: "Hook Wars River", subtitle: "First to 5 Hooks", floorTileIdx: 0, accentTileIdx: 0 },
+    act: { id: 1, name: "Hook Wars — River Arena", floorTileIdx: 0, accentTileIdx: 0 },
+    isBossFloor: false,
+    grid,
+    explored,
+    visible,
+    rooms: [{ id: 0, x: x0, y: y0, w, h, cx, cy }],
+    playerStart: spawns[0],
+    pvpSpawns: spawns,
+    pvpPowerupSpots: [],
+    pvpHazards: [],
+    ambientProps: [],
+    stairsPos: null,
+    props,
+    traps: [],
+    enemies: [],
+    npcs: [],
+    shops: [],
+    groundItems: [],
+  };
+}
+
 export function buildBalancedPvpPlayer(heroName, heroClassId, loadoutIds) {
   const safeId = heroClassId === "paladin" ? "gilded" : heroClassId;
   const cls = HERO_CLASSES[safeId] || HERO_CLASSES.gilded;
@@ -531,6 +781,7 @@ export const pvpHooks = {
   openPvpDialog: null,
   openLoadoutDialog: null,
   onLobbyStateChange: null,
+  startBossMatch: null,
 };
 
 let pvpEndCountdownTimer = null;
@@ -647,6 +898,8 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   const matchOverlay = document.getElementById("pvp-match-overlay");
   if (matchOverlay) matchOverlay.hidden = true;
   const wasBotMatch = Boolean(runtime.state?.isPvpBot);
+  const wasCoopRaid = Boolean(runtime.state?.isCoopRaid);
+  const wasHookWars = Boolean(runtime.state?.isHookWars);
   if (leaveRoom && pvpNet.connected && pvpNet.room) {
     pvpNet.send({ type: "leave_lobby" });
   }
@@ -654,6 +907,10 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
     runtime.state.isPvp = false;
     runtime.state.isPvpBot = false;
     runtime.state.isPvpSandbox = false;
+    runtime.state.isCoopRaid = false;
+    runtime.state.isCoopBotRaid = false;
+    runtime.state.isHookWars = false;
+    runtime.state.isHookWarsBot = false;
     runtime.state.runEnded = true;
     runtime.state.pvpRoundEnded = true;
     runtime.state.pvpMatchOverShown = false;
@@ -661,11 +918,16 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   document.body.classList.remove("pvp-active");
   const sfHud = document.getElementById("pvp-sf-hud");
   if (sfHud) sfHud.hidden = true;
+  const coopHud = document.getElementById("coop-raid-hud");
+  if (coopHud) coopHud.hidden = true;
   const sbBar = document.getElementById("pvp-sandbox-bar");
   if (sbBar) sbBar.hidden = true;
   if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
   if (pvpHooks.showMainMenu) pvpHooks.showMainMenu();
-  if (openLobby && pvpHooks.openPvpDialog) pvpHooks.openPvpDialog(wasBotMatch ? "solo" : undefined);
+  if (openLobby && pvpHooks.openPvpDialog) {
+    const hubMode = wasHookWars ? "hookwars" : wasCoopRaid ? "coop" : wasBotMatch ? "solo" : "pvp";
+    pvpHooks.openPvpDialog(hubMode === "solo" ? "solo" : "join", { hubMode, roomMode: wasHookWars ? "hookwars" : wasCoopRaid ? "coop" : "pvp" });
+  }
 }
 
 const CLOUD_WAKE_BACKOFFS_MS = [2500, 4000, 5000, 6500, 8000];
@@ -988,6 +1250,27 @@ class PvpNetworkClient {
       case "pvp_server_hp":
         applyServerHpSync(msg);
         break;
+      case "coop_boss_sync":
+        applyCoopBossSync(msg);
+        break;
+      case "coop_boss_action":
+        applyCoopBossAction(msg);
+        break;
+      case "coop_boss_hit":
+        applyIncomingCoopBossHit(msg);
+        break;
+      case "coop_revive_progress":
+        applyCoopReviveProgress(msg);
+        break;
+      case "coop_revive_complete":
+        applyCoopReviveComplete(msg);
+        break;
+      case "coop_next_boss":
+        handleCoopNextBoss(msg);
+        break;
+      case "coop_raid_over":
+        handleCoopRaidOver(msg);
+        break;
     }
   }
 }
@@ -1068,8 +1351,55 @@ function buildPvpInitialSpellCooldowns(player) {
   return cds;
 }
 
+export const COOP_BOSS_ORDER = ["royal_goblin", "foundry_executioner", "void_king", "mirror_self"];
+
+export function spawnCoopBossEntity(level, bossId, bossIndex = 0, totalBosses = 1) {
+  const tmpl = ENEMIES[bossId] || ENEMIES.royal_goblin;
+  const coopHp = Math.round((tmpl.hp || 1200) * 1.65);
+  const bx = level?.coopBossSpawn?.x ?? Math.floor(MAP_W / 2) + 0.5;
+  const by = level?.coopBossSpawn?.y ?? Math.floor(MAP_H / 2) - 3.0;
+  return {
+    ...tmpl,
+    uid: `coop_boss_${bossId}_${bossIndex}_${Date.now()}`,
+    id: bossId,
+    x: bx,
+    y: by,
+    z: 0,
+    hp: coopHp,
+    maxHp: coopHp,
+    phase2MaxHp: coopHp,
+    kbX: 0,
+    kbY: 0,
+    hurtTimer: 0,
+    chilled: 0,
+    frozenTimer: 0,
+    frozenMaxTimer: 0,
+    stunTimer: 0,
+    sunderTimer: 0,
+    attackTimer: 0.9,
+    rangedTimer: 1.5,
+    skillTimer: 2.2,
+    anim: "idle",
+    animTimer: 0,
+    facingLeft: false,
+    enraged: false,
+    isBoss: true,
+    coopBossIndex: bossIndex,
+    coopTotalBosses: totalBosses,
+  };
+}
+
 function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
-  const level = buildPvpArenaLevel(room.mapId);
+  const isCoop = room.mode === "coop";
+  const isHookWars = room.mode === "hookwars";
+  const coopBossQueue = isCoop
+    ? (room.coopBossId && room.coopBossId !== "gauntlet" ? [room.coopBossId] : [...COOP_BOSS_ORDER])
+    : [];
+  const level = isHookWars
+    ? buildHookWarsLevel()
+    : isCoop
+      ? buildCoopSanctumLevel(coopBossQueue[0])
+      : buildPvpArenaLevel(room.mapId);
   const myInfo = room.players[mySlot];
   const oppSlot = mySlot === 0 ? 1 : 0;
   const oppInfo = room.players[oppSlot];
@@ -1079,25 +1409,61 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
   const player = buildBalancedPvpPlayer(myInfo.heroName, myInfo.heroClass, myInfo.loadout);
   player.x = mySpawn.x + 0.5;
   player.y = mySpawn.y + 0.5;
-  player.facingLeft = mySlot === 1;
-  player.aimAngle = mySlot === 1 ? Math.PI : 0;
+  player.facingLeft = isCoop ? false : mySlot === 1;
+  player.aimAngle = isCoop ? -Math.PI / 2 : mySlot === 1 ? Math.PI : 0;
 
   const opp = createOpponentEntity(oppInfo, oppSpawn);
+  if (isCoop) opp.isCoopAlly = true;
+  if (isHookWars) {
+    opp.sprite = "reaver_hook_idle";
+    opp.walkSprite = "reaver_hook_walk";
+    opp.attackSprite = "reaver_hook_cast";
+    opp.castSprite = "reaver_hook_cast";
+  }
   if (room.isSandbox) {
     opp.x = Math.round(MAP_W * 0.6) + 0.5;
     opp.y = mySpawn.y + 0.5;
     opp.targetX = opp.x;
     opp.targetY = opp.y;
   }
-  level.enemies = [opp];
-  computeFOV(level, mySpawn.x, mySpawn.y, 6);
+  const initialBoss = isCoop ? spawnCoopBossEntity(level, coopBossQueue[0], 0, coopBossQueue.length) : null;
+  level.enemies = initialBoss ? [opp, initialBoss] : [opp];
+  if (!isHookWars) {
+    computeFOV(level, mySpawn.x, mySpawn.y, isCoop ? 12 : 8);
+  }
 
   const isSandbox = Boolean(room.isSandbox);
-  const introDur = isSandbox ? 0 : isNextRound ? 3.0 : 6.5;
+  const introDur = isSandbox ? 0 : isCoop || isHookWars ? 3.8 : isNextRound ? 3.0 : 6.5;
   runtime.state = {
     startedByUser: true,
     isPvp: true,
-    isPvpBot: Boolean(room.isBotMatch),
+    isCoopRaid: isCoop,
+    isCoopBotRaid: Boolean(isCoop && room.isBotMatch),
+    isHookWars,
+    isHookWarsBot: Boolean(isHookWars && room.isBotMatch),
+    hookWarsScore: [0, 0],
+    hookWarsTargetKills: 5,
+    hookWarsHooks: [],
+    hookWarsCd: 0,
+    hookWarsInFlight: false,
+    hookWarsBotCd: 1.4,
+    hookWarsBuff: null,
+    hookWarsBuffTimer: 0,
+    hookWarsStreak: 0,
+    hookWarsRune: null,
+    hookWarsRuneTimer: 10.0,
+    coopBossId: room.coopBossId || "gauntlet",
+    coopBossQueue,
+    coopBossIndex: 0,
+    coopElapsed: 0,
+    coopBossSyncAccum: 0,
+    coopReviveTargetProgress: 0,
+    coopReviveSyncAccum: 0,
+    coopWipeSent: false,
+    coopSeals: isCoop
+      ? { active: false, timer: 0, cooldown: 6.0, spots: level.coopSealSpots || [] }
+      : null,
+    isPvpBot: Boolean(!isCoop && !isHookWars && room.isBotMatch),
     isPvpSandbox: isSandbox,
     pvpSandboxNoCd: false,
     pvpSandboxBotActive: false,
@@ -1113,7 +1479,7 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     pvpRoundEnded: false,
     pvpMatchOverShown: false,
     pvpTimeoutSent: false,
-    pvpRoundTimer: isSandbox ? 999 : 99,
+    pvpRoundTimer: isSandbox ? 999 : isHookWars ? (Number(room.hookTimeLimitMin) || 2) * 60 : 99,
     pvpRoundBanner: null,
     pvpIntroTimer: introDur,
     pvpIntroEndsAt: isSandbox ? 0 : performance.now() + introDur * 1000,
@@ -1194,9 +1560,35 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
       )
       .join("");
 
-  document.getElementById("pvp-vs-round").textContent = `ROUND ${room.round || 1} — 1V1 ARENA`;
-  document.getElementById("pvp-vs-map-name").textContent = map.name;
-  document.getElementById("pvp-vs-map-sub").textContent = map.subtitle;
+  const isCoop = room.mode === "coop";
+  const isHookWars = room.mode === "hookwars";
+  const coopBossNames = {
+    gauntlet: "4-Boss Gauntlet · Act I → IV",
+    royal_goblin: "Act I · King Grak, Goblin Usurper",
+    foundry_executioner: "Act II · Kaelen, Foundry Executioner",
+    void_king: "Act III · Malakor, the Hollow King",
+    mirror_self: "Act IV · Mirror Champion",
+  };
+  document.getElementById("pvp-vs-round").textContent = isHookWars
+    ? "HOOK WARS — RIVER ARENA"
+    : isCoop
+      ? "CO-OP BOSS RAID"
+      : `ROUND ${room.round || 1} — 1V1 ARENA`;
+  const centerBadgeEl = document.getElementById("pvp-vs-center-badge");
+  if (centerBadgeEl) {
+    centerBadgeEl.textContent = isHookWars ? "HOOK" : isCoop ? "CO-OP" : "VS";
+    centerBadgeEl.className = `pvp-vs-badge ${isCoop ? "coop" : ""}`;
+  }
+  document.getElementById("pvp-vs-map-name").textContent = isHookWars
+    ? "Hook Wars River"
+    : isCoop
+      ? "Shattered Crown Sanctum"
+      : map.name;
+  document.getElementById("pvp-vs-map-sub").textContent = isHookWars
+    ? `${room.hookTimeLimitMin || 2} Min Match · Most Hook Kills Wins`
+    : isCoop
+      ? (coopBossNames[room.coopBossId] || coopBossNames.gauntlet)
+      : map.subtitle;
   const backdropEl = overlay.querySelector(".pvp-vs-backdrop");
   if (backdropEl) {
     backdropEl.style.backgroundImage = map.splash
@@ -1216,26 +1608,36 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
   if (leftCard) leftCard.className = `pvp-vs-fighter ${leftIsYou ? "you" : "rival"}`;
   if (rightCard) rightCard.className = `pvp-vs-fighter ${rightIsYou ? "you" : "rival"}`;
   if (leftBadge) {
-    leftBadge.textContent = leftIsYou ? "YOUR HERO" : "OPPONENT";
-    leftBadge.className = `pvp-vs-side-badge ${leftIsYou ? "you" : "rival"}`;
+    leftBadge.textContent = leftIsYou ? "YOUR HERO" : isCoop ? "ALLY" : "OPPONENT";
+    leftBadge.className = `pvp-vs-side-badge ${leftIsYou || isCoop ? "you" : "rival"}`;
   }
   if (rightBadge) {
-    rightBadge.textContent = rightIsYou ? "YOUR HERO" : "OPPONENT";
-    rightBadge.className = `pvp-vs-side-badge ${rightIsYou ? "you" : "rival"}`;
+    rightBadge.textContent = rightIsYou ? "YOUR HERO" : isCoop ? "ALLY" : "OPPONENT";
+    rightBadge.className = `pvp-vs-side-badge ${rightIsYou || isCoop ? "you" : "rival"}`;
   }
 
+  const hookSkillsHtml = `
+    <div class="pvp-vs-skill-pill"><img src="assets/reaver-hook-sprites/reaver_hook.png" alt="" /><span>Meat Hook</span></div>
+    <div class="pvp-vs-skill-pill"><img src="assets/reaver-hook-sprites/reaver_dash.png" alt="" /><span>Dash</span></div>
+  `;
   document.getElementById("pvp-vs-left-name").textContent = `${leftInfo.heroName || leftCls.name}${leftIsYou ? " (You)" : ""}`;
-  document.getElementById("pvp-vs-left-class").textContent = `${leftCls.name} · 1,000 HP`;
-  document.getElementById("pvp-vs-left-skills").innerHTML = renderSkillsHtml(leftIds);
+  document.getElementById("pvp-vs-left-class").textContent = isHookWars ? "Hook Butcher · 1,000 HP" : `${leftCls.name} · 1,000 HP`;
+  document.getElementById("pvp-vs-left-skills").innerHTML = isHookWars ? hookSkillsHtml : renderSkillsHtml(leftIds);
 
   document.getElementById("pvp-vs-right-name").textContent = `${rightInfo.heroName || rightCls.name}${rightIsYou ? " (You)" : ""}`;
-  document.getElementById("pvp-vs-right-class").textContent = `${rightCls.name} · 1,000 HP`;
-  document.getElementById("pvp-vs-right-skills").innerHTML = renderSkillsHtml(rightIds);
+  document.getElementById("pvp-vs-right-class").textContent = isHookWars ? "Hook Butcher · 1,000 HP" : `${rightCls.name} · 1,000 HP`;
+  document.getElementById("pvp-vs-right-skills").innerHTML = isHookWars ? hookSkillsHtml : renderSkillsHtml(rightIds);
 
   const barEl = document.getElementById("pvp-vs-bar-fill");
   const statusEl = document.getElementById("pvp-vs-status");
   if (barEl) barEl.style.width = "0%";
-  if (statusEl) statusEl.textContent = "Entering Arena...";
+  if (statusEl) {
+    statusEl.textContent = isHookWars
+      ? "Entering Hook Wars River..."
+      : isCoop
+        ? "Entering Shattered Crown Sanctum..."
+        : "Entering Arena...";
+  }
   overlay.hidden = false;
   sfx.levelUp();
 
@@ -1260,7 +1662,9 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
       if (!c) return;
       c.clearRect(0, 0, 112, 112);
       c.imageSmoothingEnabled = false;
-      const sheet = runtime.assets[`${clsId}_walk`] || runtime.assets[`${clsId}_idle`] || runtime.assets.gilded_idle;
+      const sheet = isHookWars
+        ? (runtime.assets.reaver_hook_walk || runtime.assets.reaver_hook_idle)
+        : (runtime.assets[`${clsId}_walk`] || runtime.assets[`${clsId}_idle`] || runtime.assets.gilded_idle);
       if (sheet) drawSheetFrame(c, sheet, animIdx, 8, 8, 96, 96, flip);
     };
     drawSide(leftCtx, leftCls.id, false);
@@ -1275,6 +1679,25 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
   requestAnimationFrame(tick);
 }
 
+export function triggerCoopBossIntro(boss) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || !boss) return;
+  boss.phase2MaxHp = boss.maxHp;
+  if (pvpHooks.startBossMatch) {
+    pvpHooks.startBossMatch(boss, false);
+  } else {
+    s.bossFightStarted = true;
+  }
+  const bIdx = (s.coopBossIndex || 0) + 1;
+  const bTot = s.coopBossQueue?.length || 1;
+  const introAct = document.getElementById("boss-intro-act");
+  if (introAct) {
+    introAct.textContent = bTot > 1
+      ? `BOSS ${bIdx}/${bTot} · SHATTERED CROWN SANCTUM`
+      : "CO-OP BOSS RAID · SHATTERED CROWN SANCTUM";
+  }
+}
+
 export function syncPvpIntroTimer(s = runtime.state) {
   if (!s?.isPvp || !s.pvpIntroEndsAt) return s?.pvpIntroTimer || 0;
   const rem = Math.max(0, (s.pvpIntroEndsAt - performance.now()) / 1000);
@@ -1282,8 +1705,12 @@ export function syncPvpIntroTimer(s = runtime.state) {
   s.pvpIntroTimer = rem;
   if (prev > 0 && rem <= 0) {
     s.pvpIntroEndsAt = 0;
-    sfx.nova();
-    addFloat(s.player.x, s.player.y - 0.55, "FIGHT!", "#fde047");
+    if (s.isCoopRaid) {
+      triggerCoopBossIntro(getActiveCoopBoss(s));
+    } else {
+      sfx.nova();
+      addFloat(s.player.x, s.player.y - 0.55, "FIGHT!", "#fde047");
+    }
   }
   return rem;
 }
@@ -1362,6 +1789,91 @@ export function startSoloPvpBotMatch({
   if (botSkillNames) {
     addLog(`${botNames[resolvedBotClass] || "AI Rival"} skills: ${botSkillNames}`, "info");
   }
+}
+
+export function startSoloCoopBotRaid({
+  heroName,
+  heroClass = "mage",
+  loadout = null,
+  coopBossId = "gauntlet",
+} = {}) {
+  const validHeroes = ["mage", "gilded", "ranger", "reaver"];
+  const myClass = validHeroes.includes(heroClass) ? heroClass : "mage";
+  const allyOptions = validHeroes.filter((id) => id !== myClass);
+  const allyClass = allyOptions[Math.floor(Math.random() * allyOptions.length)] || "gilded";
+  const allyNames = {
+    mage: "AI Archmage",
+    gilded: "AI Knight",
+    ranger: "AI Ranger",
+    reaver: "AI Reaver",
+  };
+  const myLoadout = Array.isArray(loadout) && loadout.length >= 4
+    ? [...loadout]
+    : [...(CLASS_DEFAULT_LOADOUTS[myClass] || DEFAULT_LOADOUT)];
+  const allyLoadout = [...(CLASS_DEFAULT_LOADOUTS[allyClass] || DEFAULT_LOADOUT)];
+  const safeBossId = ["gauntlet", "royal_goblin", "foundry_executioner", "void_king", "mirror_self"].includes(coopBossId)
+    ? coopBossId
+    : "gauntlet";
+
+  const room = {
+    id: "solo_coop_bot",
+    name: "Solo + AI Ally Raid",
+    mode: "coop",
+    coopBossId: safeBossId,
+    mapId: 0,
+    round: 1,
+    scores: [0, 0],
+    isBotMatch: true,
+    players: [
+      {
+        slot: 0,
+        heroName: (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Hero"),
+        heroClass: myClass,
+        loadout: myLoadout,
+        ready: true,
+      },
+      {
+        slot: 1,
+        heroName: allyNames[allyClass] || "AI Ally",
+        heroClass: allyClass,
+        loadout: allyLoadout,
+        ready: true,
+      },
+    ],
+  };
+
+  startPvpMatchSession(room, 0);
+}
+
+export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2 } = {}) {
+  const safeMin = Math.max(1, Math.min(5, Math.round(Number(hookTimeLimitMin) || 2)));
+  const room = {
+    id: "solo_hook_wars",
+    name: "Hook Wars vs AI Butcher",
+    mode: "hookwars",
+    hookTimeLimitMin: safeMin,
+    mapId: 0,
+    round: 1,
+    scores: [0, 0],
+    isBotMatch: true,
+    players: [
+      {
+        slot: 0,
+        heroName: (heroName || "").trim() || "Hooker",
+        heroClass: "reaver",
+        loadout: [...(CLASS_DEFAULT_LOADOUTS.reaver || DEFAULT_LOADOUT)],
+        ready: true,
+      },
+      {
+        slot: 1,
+        heroName: "AI Butcher",
+        heroClass: "reaver",
+        loadout: [...(CLASS_DEFAULT_LOADOUTS.reaver || DEFAULT_LOADOUT)],
+        ready: true,
+      },
+    ],
+  };
+  startPvpMatchSession(room, 0);
 }
 
 export function startPvpSandboxMatch({
@@ -1577,8 +2089,11 @@ export function startPvpMatchSession(room, mySlot) {
   setupPvpMatchEntities(room, mySlot, false);
   startPvpBgHeartbeat();
   const st = runtime.state;
+  const isCoop = room.mode === "coop";
+  const isHookWars = room.mode === "hookwars";
+  const loadMs = isCoop || isHookWars ? 3800 : 5000;
   if (!room.isSandbox) {
-    setTimeout(() => { if (runtime.state === st) syncPvpIntroTimer(st); }, 6560);
+    setTimeout(() => { if (runtime.state === st) syncPvpIntroTimer(st); }, isCoop || isHookWars ? 3840 : 6560);
   }
   runtime.isCanvasVisible = true;
   runtime.lastFrameTime = performance.now();
@@ -1595,8 +2110,13 @@ export function startPvpMatchSession(room, mySlot) {
     if (vsOverlay) vsOverlay.hidden = true;
     addLog("Skill Tester Sandbox ready! Swap classes, skills, or toggle No Cooldown anytime.", "story");
   } else {
-    showPvpVsLoadingScreen(room, mySlot, 5000);
-    addLog(`${room.isBotMatch ? "Solo AI Sparring" : "PvP Duel"} started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`, "story");
+    showPvpVsLoadingScreen(room, mySlot, loadMs);
+    addLog(
+      isCoop
+        ? `Co-op Boss Raid started in Shattered Crown Sanctum!`
+        : `${room.isBotMatch ? "Solo AI Sparring" : "PvP Duel"} started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`,
+      "story"
+    );
   }
 }
 
@@ -3009,9 +3529,23 @@ export function updatePvpFrame(dt) {
   }
 
   if (!s.pvpRoundEnded && !s.runEnded && (s.pvpIntroTimer || 0) <= 0) {
-    updatePvpPowerups(dt);
+    if (!s.isCoopRaid && !s.isHookWars) updatePvpPowerups(dt);
     updatePvpArenaHazards(dt);
     if (s.isPvpBot) updatePvpBotAI(dt);
+    if (s.isCoopRaid) {
+      try {
+        updateCoopRaidFrame(dt);
+      } catch (err) {
+        console.error("Co-op Raid frame error:", err);
+      }
+    }
+    if (s.isHookWars) {
+      try {
+        updateHookWarsFrame(dt);
+      } catch (err) {
+        console.error("Hook Wars frame error:", err);
+      }
+    }
   }
 
   // Broadcast local player snapshot ~22Hz (skip once round has ended so stale hp:0 cannot leak into next round)
@@ -3046,6 +3580,8 @@ export function updatePvpFrame(dt) {
       sunderTimer: Math.round((p.sunderTimer || 0) * 100) / 100,
       poisonTimer: (p.pvpPoisonTimer || 0) > 0 ? 1 : 0,
       iFrames: (p.iFrames || 0) > 0 ? 1 : 0,
+      isDowned: Boolean(p.isDowned),
+      reviveProgress: Math.round((p.reviveProgress || 0) * 100) / 100,
     });
   }
 }
@@ -3338,6 +3874,8 @@ function applyRemoteOpponentSync(msg) {
   if (typeof msg.sunderTimer === "number") opp.sunderTimer = msg.sunderTimer;
   opp.poisonTimer = msg.poisonTimer ? 1 : 0;
   opp.iFrames = msg.iFrames ? 1 : 0;
+  if (typeof msg.isDowned === "boolean") opp.isDowned = msg.isDowned;
+  if (typeof msg.reviveProgress === "number") opp.reviveProgress = msg.reviveProgress;
 }
 
 function applyRemoteOpponentAction(msg) {
@@ -3345,6 +3883,10 @@ function applyRemoteOpponentAction(msg) {
   if (!s?.isPvp || !msg.action) return;
   const act = msg.action;
   const opp = s.pvpOpponent;
+  if (s.isHookWars && (act.kind === "hook_cast" || act.kind === "hook_hit" || act.kind === "hook_score")) {
+    handleRemoteHookAction(act);
+    return;
+  }
   if (act.kind === "slash") {
     s.slashes.push({
       x: act.x * TILE_SIZE,
@@ -3903,6 +4445,16 @@ function handleOpponentDisconnected() {
   s.pvpMatchOverShown = true;
   s.pvpRoundEnded = true;
   s.runEnded = true;
+  if (s.isCoopRaid) {
+    addLog("Your ally disconnected from the Co-op Boss Raid.", "story");
+    showPvpMatchOverlay({
+      isWin: false,
+      eyebrow: "CO-OP BOSS RAID · ALLY LEFT",
+      title: "Raid Ended — Ally Disconnected",
+      summary: "Your co-op partner left the arena.",
+    });
+    return;
+  }
   addLog("Opponent disconnected from the PvP Arena.", "story");
   const myName = s.player?.name || "You";
   showPvpMatchOverlay({
@@ -3928,4 +4480,979 @@ function handlePvpConnectionLost(reasonText = "Connection to the PvP server was 
     title: "Match Ended",
     summary: reasonText,
   });
+}
+
+// ============================================================================
+// 2-Player Co-op Boss Raid Runtime & Sync
+// ============================================================================
+
+export function broadcastCoopBossAction(action) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || !pvpNet.connected) return;
+  pvpNet.send({ type: "coop_boss_action", action });
+}
+
+export function sendCoopBossHit(payload) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || !pvpNet.connected) return;
+  if (s.pvpStats) {
+    s.pvpStats.damageDealt = (s.pvpStats.damageDealt || 0) + Math.max(0, Math.round(payload?.dmg || 0));
+    s.pvpStats.hitsLanded = (s.pvpStats.hitsLanded || 0) + 1;
+    if (payload?.isCrit) s.pvpStats.critsLanded = (s.pvpStats.critsLanded || 0) + 1;
+  }
+  pvpNet.send({ type: "coop_boss_hit", ...payload });
+}
+
+function getActiveCoopBoss(s) {
+  return (s?.level?.enemies || []).find((e) => e.isBoss && !e.isPvpPlayer) || null;
+}
+
+function applyCoopShrineEffect(side, fromPeer = false) {
+  const s = runtime.state;
+  const p = s?.player;
+  const shrine = (s?.level?.coopShrines || []).find((sh) => sh.side === side);
+  if (!s?.isCoopRaid || !p || !sh) return;
+  sh.cd = sh.maxCd || 25;
+  const stats = getPlayerStats(p);
+  if (side === "west") {
+    if (!p.isDowned) {
+      const healAmt = Math.max(20, Math.round(stats.maxHp * 0.25));
+      p.hp = Math.min(stats.maxHp, p.hp + healAmt);
+      addFloat(p.x, p.y - 0.55, `SANCTUM HEAL +${healAmt}`, "#4ade80");
+    }
+    sfx.levelUp?.();
+    spawnRing(sh.x, sh.y, 46, "#4ade80", 0.42);
+    spawnBurst(sh.x, sh.y, "#4ade80", 16, 1.2);
+  } else {
+    if (!p.isDowned) {
+      p.tempAtkTimer = Math.max(p.tempAtkTimer || 0, 8.0);
+      p.tempAtk = Math.max(p.tempAtk || 0, 12);
+      p.hasteTimer = Math.max(p.hasteTimer || 0, 8.0);
+      addFloat(p.x, p.y - 0.55, "SANCTUM FURY!", "#fbbf24");
+    }
+    sfx.levelUp?.();
+    spawnRing(sh.x, sh.y, 46, "#fbbf24", 0.42);
+    spawnBurst(sh.x, sh.y, "#fbbf24", 16, 1.2);
+  }
+  if (!fromPeer) {
+    broadcastCoopBossAction({ kind: "coop_shrine", side });
+  }
+}
+
+function triggerCrownOverload(boss) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || !s.coopSeals) return;
+  s.coopSeals.active = false;
+  s.coopSeals.timer = 0;
+  s.coopSeals.cooldown = 22.0;
+  if (boss && boss.hp > 0) {
+    boss.stunTimer = Math.max(boss.stunTimer || 0, 2.5);
+    boss.sunderTimer = Math.max(boss.sunderTimer || 0, 6.0);
+    const overloadDmg = Math.max(80, Math.round((boss.maxHp || 1500) * 0.08));
+    boss.hp = Math.max(1, boss.hp - overloadDmg);
+    addFloat(boss.x, boss.y - 0.85, `CROWN OVERLOAD! -${overloadDmg}`, "#38bdf8");
+    spawnRing(boss.x, boss.y, 72, "#38bdf8", 0.52);
+    spawnRing(boss.x, boss.y, 98, "#fde047", 0.62, { delay: 0.05 });
+    spawnBurst(boss.x, boss.y, "#38bdf8", 24, 1.45);
+  }
+  for (const spot of s.coopSeals.spots || []) {
+    spawnRing(spot.x, spot.y, 42, "#fde047", 0.45);
+  }
+  sfx.ultSlam();
+  s.shake = Math.max(s.shake || 0, 10);
+  if (typeof window !== "undefined" && window.__phaserFx) {
+    window.__phaserFx.pulseBloom?.(1.75, 420);
+    window.__phaserFx.cameraZoomPulse?.(1.045, 110, 300);
+  }
+}
+
+function updateCoopAllyBotAI(dt) {
+  const s = runtime.state;
+  const p = s?.player;
+  const opp = s?.pvpOpponent;
+  const lvl = s?.level;
+  if (!s?.isCoopBotRaid || !opp || !lvl || s.pvpRoundEnded || s.runEnded) return;
+  if (opp.isDowned || opp.hp <= 0) return;
+
+  opp.hurtTimer = Math.max(0, (opp.hurtTimer || 0) - dt);
+  opp.iFrames = Math.max(0, (opp.iFrames || 0) - dt);
+  opp.animTimer = Math.max(0, (opp.animTimer || 0) - dt);
+  opp.botAttackCd = Math.max(0, (opp.botAttackCd || 0) - dt);
+  opp.botSkillCd = Math.max(0, (opp.botSkillCd || 0) - dt);
+
+  const boss = getActiveCoopBoss(s);
+  const spd = opp.heroClass === "ranger" ? 3.85 : opp.heroClass === "reaver" ? 3.7 : 3.5;
+
+  // Priority 1: Revive downed player
+  if (p?.isDowned) {
+    const dx = p.x - opp.x;
+    const dy = p.y - opp.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1.35) {
+      const ang = Math.atan2(dy, dx);
+      opp.facingLeft = Math.cos(ang) < 0;
+      tryMovePvpBot(opp, lvl, Math.cos(ang) * spd * dt, Math.sin(ang) * spd * dt);
+      opp.targetX = opp.x;
+      opp.targetY = opp.y;
+      opp.anim = "walk";
+    } else {
+      opp.anim = "idle";
+      p.reviveProgress = Math.min(1, (p.reviveProgress || 0) + dt / 2.0);
+      if (p.reviveProgress >= 1) {
+        applyCoopReviveComplete();
+      }
+    }
+    return;
+  }
+
+  // Priority 2: Twin Rune Overload Seals
+  if (s.coopSeals?.active && s.coopSeals.spots?.length >= 2 && p && !p.isDowned) {
+    const spots = s.coopSeals.spots;
+    const dP0 = Math.hypot(p.x - spots[0].x, p.y - spots[0].y);
+    const dP1 = Math.hypot(p.x - spots[1].x, p.y - spots[1].y);
+    const targetSeal = dP0 <= dP1 ? spots[1] : spots[0];
+    const sdx = targetSeal.x - opp.x;
+    const sdy = targetSeal.y - opp.y;
+    if (Math.hypot(sdx, sdy) > 0.75) {
+      const ang = Math.atan2(sdy, sdx);
+      opp.facingLeft = Math.cos(ang) < 0;
+      tryMovePvpBot(opp, lvl, Math.cos(ang) * spd * dt, Math.sin(ang) * spd * dt);
+      opp.targetX = opp.x;
+      opp.targetY = opp.y;
+      opp.anim = "walk";
+      return;
+    }
+  }
+
+  if (!boss || boss.hp <= 0) {
+    opp.anim = "idle";
+    return;
+  }
+
+  const dx = boss.x - opp.x;
+  const dy = boss.y - opp.y;
+  const dist = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  opp.facingLeft = Math.cos(ang) < 0;
+  opp.aimAngle = ang;
+
+  const isRanged = opp.heroClass === "mage" || opp.heroClass === "ranger";
+  const prefRange = isRanged ? 4.8 : 1.75;
+
+  if (dist > prefRange + 0.45) {
+    tryMovePvpBot(opp, lvl, Math.cos(ang) * spd * dt, Math.sin(ang) * spd * dt);
+    opp.anim = "walk";
+  } else if (isRanged && dist < 2.5) {
+    tryMovePvpBot(opp, lvl, -Math.cos(ang) * spd * 0.85 * dt, -Math.sin(ang) * spd * 0.85 * dt);
+    opp.anim = "walk";
+  } else if (opp.animTimer <= 0) {
+    opp.anim = "idle";
+  }
+  opp.targetX = opp.x;
+  opp.targetY = opp.y;
+
+  const dealBotBossDamage = (rawDmg, label, isCrit = false) => {
+    const dmg = Math.max(4, Math.round(rawDmg));
+    boss.hp -= dmg;
+    boss.hurtTimer = 0.14;
+    addFloat(boss.x, boss.y, `${dmg}${isCrit ? "!" : ""}`, isCrit ? "#fde047" : "#6ee7b7");
+    spawnBurst(boss.x, boss.y, isCrit ? "#fde047" : "#34d399", 7);
+    if (boss.hp <= 0 && !boss.enraged) {
+      boss.enraged = true;
+      boss.hp = boss.maxHp;
+      addFloat(boss.x, boss.y - 0.65, "PHASE 2 — ENRAGED!", "#ef4444");
+      spawnRing(boss.x, boss.y, 54, "#ef4444", 0.4);
+    } else if (boss.hp <= 0) {
+      boss.hp = 0;
+    }
+  };
+
+  // Basic attack
+  if (opp.botAttackCd <= 0 && dist <= (isRanged ? 8.5 : 2.3)) {
+    opp.botAttackCd = isRanged ? 0.55 : 0.62;
+    opp.anim = "attack";
+    opp.animTimer = 0.24;
+    const isCrit = Math.random() < 0.22;
+    const dmg = (isRanged ? 38 : 48) * (isCrit ? 1.5 : 1);
+    if (isRanged) {
+      spawnVfxAnim(opp.x + Math.cos(ang) * 0.4, opp.y + Math.sin(ang) * 0.4, "vfx_arcane_beam", Math.max(48, dist * TILE_SIZE), 0.25, { angle: ang, anchorX: 0, anchorY: 0.5 });
+    } else {
+      s.slashes.push({ x: opp.x * TILE_SIZE, y: opp.y * TILE_SIZE, angle: ang, radius: 36, color: "#6ee7b7", life: 0.2, maxLife: 0.2 });
+    }
+    dealBotBossDamage(dmg, "Ally Strike", isCrit);
+  }
+
+  // Signature skill burst every ~3.2s
+  if (opp.botSkillCd <= 0 && dist <= 7.5) {
+    opp.botSkillCd = 3.2;
+    opp.anim = "attack";
+    opp.animTimer = 0.3;
+    spawnRing(boss.x, boss.y, 44, "#34d399", 0.36);
+    dealBotBossDamage(95 + Math.random() * 35, "Ally Skill", true);
+  }
+}
+
+function updateCoopRaidFrame(dt) {
+  const s = runtime.state;
+  const p = s?.player;
+  const opp = s?.pvpOpponent;
+  if (!s?.isCoopRaid || !p || s.pvpRoundEnded || s.runEnded) return;
+
+  if (s.isCoopBotRaid) {
+    updateCoopAllyBotAI(dt);
+  }
+
+  // 0. Co-op Sanctum Shrines (West = Team Heal, East = Team Fury)
+  for (const sh of s.level?.coopShrines || []) {
+    if (sh.cd > 0) sh.cd = Math.max(0, sh.cd - dt);
+    if (!p.isDowned && sh.cd <= 0 && Math.hypot(p.x - sh.x, p.y - sh.y) <= 1.25) {
+      applyCoopShrineEffect(sh.side, false);
+    }
+  }
+
+  // 1. Revive channel when standing near downed ally
+  if (!p.isDowned && opp && opp.isDowned) {
+    const dist = Math.hypot(p.x - opp.x, p.y - opp.y);
+    if (dist <= 2.15) {
+      s.coopReviveTargetProgress = Math.min(1, (s.coopReviveTargetProgress || 0) + dt / 2.0);
+      opp.reviveProgress = s.coopReviveTargetProgress;
+      s.coopReviveSyncAccum = (s.coopReviveSyncAccum || 0) + dt;
+      if (s.coopReviveSyncAccum >= 0.1) {
+        s.coopReviveSyncAccum = 0;
+        pvpNet.send({ type: "coop_revive_progress", progress: Math.round(s.coopReviveTargetProgress * 100) / 100 });
+      }
+      if (s.coopReviveTargetProgress >= 1) {
+        s.coopReviveTargetProgress = 0;
+        opp.isDowned = false;
+        opp.reviveProgress = 0;
+        opp.hp = Math.round((opp.maxHp || 1000) * 0.45);
+        addFloat(opp.x, opp.y - 0.65, "ALLY REVIVED!", "#4ade80");
+        spawnRing(opp.x, opp.y, 44, "#4ade80", 0.4);
+        sfx.levelUp();
+        pvpNet.send({ type: "coop_revive_complete" });
+      }
+    } else if ((s.coopReviveTargetProgress || 0) > 0) {
+      s.coopReviveTargetProgress = Math.max(0, s.coopReviveTargetProgress - dt * 0.35);
+      opp.reviveProgress = s.coopReviveTargetProgress;
+    }
+  } else {
+    s.coopReviveTargetProgress = 0;
+  }
+
+  // 2. Team Wipe check (both players downed)
+  if (p.isDowned && opp && opp.isDowned && !s.coopWipeSent) {
+    s.coopWipeSent = true;
+    const wipePayload = {
+      type: "coop_raid_over",
+      victory: false,
+      bossesCleared: s.coopBossIndex || 0,
+      totalBosses: s.coopBossQueue?.length || 1,
+      elapsedSec: Math.round(s.coopElapsed || 0),
+      reason: "wipe",
+    };
+    if (s.isCoopBotRaid) {
+      handleCoopRaidOver(wipePayload);
+    } else {
+      pvpNet.send(wipePayload);
+    }
+    return;
+  }
+
+  // 3. Host-authoritative Boss state sync & Gauntlet progression
+  if (s.pvpMySlot === 0) {
+    const boss = getActiveCoopBoss(s);
+    if (boss && boss.hp <= 0 && boss.enraged) {
+      const nextIdx = (s.coopBossIndex || 0) + 1;
+      const queue = s.coopBossQueue || [];
+      if (nextIdx < queue.length) {
+        advanceToNextCoopBoss(nextIdx, queue[nextIdx]);
+        if (!s.isCoopBotRaid) {
+          pvpNet.send({ type: "coop_next_boss", bossIndex: nextIdx, bossId: queue[nextIdx] });
+        }
+      } else {
+        const winPayload = {
+          type: "coop_raid_over",
+          victory: true,
+          bossesCleared: queue.length,
+          totalBosses: queue.length,
+          elapsedSec: Math.round(s.coopElapsed || 0),
+          reason: "victory",
+        };
+        if (s.isCoopBotRaid) {
+          handleCoopRaidOver(winPayload);
+        } else {
+          pvpNet.send(winPayload);
+        }
+      }
+      return;
+    }
+
+    if (boss) {
+      // Twin Rune Overload Seals (Phase 2 Co-op Stagger)
+      if (s.coopSeals && boss.enraged && boss.hp > 0) {
+        if (!s.coopSeals.active) {
+          s.coopSeals.cooldown = Math.max(0, (s.coopSeals.cooldown || 0) - dt);
+          if (s.coopSeals.cooldown <= 0) {
+            s.coopSeals.active = true;
+            s.coopSeals.timer = 8.0;
+            s.coopSeals.cooldown = 22.0;
+            addFloat(boss.x, boss.y - 0.85, "TWIN SEALS ACTIVE! STEP ON BOTH!", "#38bdf8");
+            broadcastCoopBossAction({ kind: "coop_seals", active: true, timer: 8.0 });
+          }
+        } else {
+          s.coopSeals.timer = Math.max(0, (s.coopSeals.timer || 0) - dt);
+          const spots = s.coopSeals.spots || [];
+          const pAlive = !p.isDowned && p.hp > 0;
+          const oppAlive = Boolean(opp && !opp.isDowned && opp.hp > 0);
+          if (spots.length >= 2 && pAlive && oppAlive) {
+            const pOn0 = Math.hypot(p.x - spots[0].x, p.y - spots[0].y) <= 1.45;
+            const oppOn1 = Math.hypot(opp.x - spots[1].x, opp.y - spots[1].y) <= 1.45;
+            const pOn1 = Math.hypot(p.x - spots[1].x, p.y - spots[1].y) <= 1.45;
+            const oppOn0 = Math.hypot(opp.x - spots[0].x, opp.y - spots[0].y) <= 1.45;
+            if ((pOn0 && oppOn1) || (pOn1 && oppOn0)) {
+              triggerCrownOverload(boss);
+              broadcastCoopBossAction({ kind: "coop_overload" });
+            }
+          }
+          if (s.coopSeals.active && s.coopSeals.timer <= 0) {
+            s.coopSeals.active = false;
+            broadcastCoopBossAction({ kind: "coop_seals", active: false });
+          }
+        }
+      }
+
+      s.coopBossSyncAccum = (s.coopBossSyncAccum || 0) + dt;
+      if (s.coopBossSyncAccum >= 0.055 && pvpNet.connected) {
+        s.coopBossSyncAccum = 0;
+        pvpNet.send({
+          type: "coop_boss_sync",
+          bossId: boss.id,
+          bossIndex: s.coopBossIndex || 0,
+          x: Math.round(boss.x * 100) / 100,
+          y: Math.round(boss.y * 100) / 100,
+          z: Math.round((boss.z || 0) * 10) / 10,
+          hp: Math.max(0, Math.round(boss.hp)),
+          maxHp: Math.max(1, Math.round(boss.maxHp)),
+          facingLeft: Boolean(boss.facingLeft),
+          anim: boss.anim || "idle",
+          enraged: Boolean(boss.enraged),
+          stunTimer: Math.round((boss.stunTimer || 0) * 100) / 100,
+          frozenTimer: Math.round((boss.frozenTimer || 0) * 100) / 100,
+        });
+      }
+    }
+  }
+}
+
+function advanceToNextCoopBoss(nextIdx, nextBossId) {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s?.isCoopRaid || !p) return;
+  s.coopBossIndex = nextIdx;
+  s.level.enemies = (s.level.enemies || []).filter((e) => e.isPvpPlayer);
+  s.enemyHazards = [];
+  if (s.coopSeals) {
+    s.coopSeals.active = false;
+    s.coopSeals.timer = 0;
+    s.coopSeals.cooldown = 6.0;
+  }
+  applyCoopSanctumTheme(s.level, nextBossId);
+  s.bossFightStarted = false;
+  const nextBoss = spawnCoopBossEntity(s.level, nextBossId, nextIdx, s.coopBossQueue?.length || 1);
+  s.level.enemies.push(nextBoss);
+
+  // Restore +25% HP & revive downed hero between Gauntlet bosses
+  const stats = getPlayerStats(p);
+  if (p.isDowned) {
+    p.isDowned = false;
+    p.reviveProgress = 0;
+    p.hp = Math.round(stats.maxHp * 0.45);
+  } else {
+    p.hp = Math.min(stats.maxHp, p.hp + Math.round(stats.maxHp * 0.25));
+  }
+  p.iFrames = Math.max(p.iFrames || 0, 1.5);
+  triggerCoopBossIntro(nextBoss);
+}
+
+function applyCoopBossSync(msg) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || s.pvpMySlot === 0) return;
+  const boss = getActiveCoopBoss(s);
+  if (!boss || boss.id !== msg.bossId) return;
+  boss.x = Number(msg.x) ?? boss.x;
+  boss.y = Number(msg.y) ?? boss.y;
+  boss.z = Number(msg.z) || 0;
+  boss.hp = typeof msg.hp === "number" ? msg.hp : boss.hp;
+  boss.maxHp = typeof msg.maxHp === "number" ? msg.maxHp : boss.maxHp;
+  boss.facingLeft = Boolean(msg.facingLeft);
+  boss.anim = msg.anim || "idle";
+  if (msg.enraged && !boss.enraged) {
+    boss.enraged = true;
+    addFloat(boss.x, boss.y - 0.65, "PHASE 2 — ENRAGED!", "#ef4444");
+    spawnRing(boss.x, boss.y, 54, "#ef4444", 0.4);
+  }
+  if (typeof msg.stunTimer === "number") boss.stunTimer = msg.stunTimer;
+  if (typeof msg.frozenTimer === "number") boss.frozenTimer = msg.frozenTimer;
+}
+
+function applyCoopBossAction(msg) {
+  const s = runtime.state;
+  const p = s?.player;
+  const act = msg?.action;
+  if (!s?.isCoopRaid || !p || !act) return;
+  if (act.kind === "coop_shrine") {
+    applyCoopShrineEffect(act.side, true);
+    return;
+  }
+  if (act.kind === "coop_seals" && s.coopSeals) {
+    s.coopSeals.active = Boolean(act.active);
+    s.coopSeals.timer = Number(act.timer) || 0;
+    if (s.coopSeals.active) {
+      const boss = getActiveCoopBoss(s);
+      if (boss) addFloat(boss.x, boss.y - 0.85, "TWIN SEALS ACTIVE! STEP ON BOTH!", "#38bdf8");
+    }
+    return;
+  }
+  if (act.kind === "coop_overload") {
+    triggerCrownOverload(getActiveCoopBoss(s));
+    return;
+  }
+  if (act.kind === "boss_hit_ally" && s.pvpMySlot === 1) {
+    if (p.iFrames > 0 || p.isDowned || s.runEnded) return;
+    const stats = getPlayerStats(p);
+    const flatBlock = Math.floor(stats.def * 0.35) + (stats.flatBlock || 0);
+    const pctMult = 100 / (100 + stats.def * 2.2);
+    const dmg = Math.max(1, Math.round(Math.max(1, (act.dmg || 20) - flatBlock) * pctMult));
+    p.hp = Math.max(0, p.hp - dmg);
+    p.iFrames = 0.45;
+    p.anim = "hurt";
+    p.animTimer = 0.25;
+    p.kbX += act.knockX || 0;
+    p.kbY += act.knockY || 0;
+    s.shake = Math.max(s.shake || 0, 5);
+    sfx.hit();
+    addFloat(p.x, p.y, `-${dmg}`, "#ef4444");
+    spawnBurst(p.x, p.y, "#ef4444", 10);
+    runtime.uiDirty = true;
+    if (p.hp <= 0) {
+      p.hp = 0;
+      p.isDowned = true;
+      p.anim = "death";
+      addFloat(p.x, p.y - 0.5, "DOWNED!", "#ef4444");
+    }
+  }
+}
+
+function applyIncomingCoopBossHit(msg) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || s.pvpMySlot !== 0) return;
+  const boss = getActiveCoopBoss(s);
+  if (!boss || boss.hp <= 0) return;
+  const dmg = Math.max(1, Math.round(Number(msg.dmg) || 0));
+  boss.hp -= dmg;
+  boss.hurtTimer = 0.16;
+  if (msg.stunDur) boss.stunTimer = Math.max(boss.stunTimer || 0, Number(msg.stunDur));
+  if (msg.freezeDur) boss.frozenTimer = Math.max(boss.frozenTimer || 0, Number(msg.freezeDur));
+  if (msg.chillDur) boss.chilled = Math.max(boss.chilled || 0, Number(msg.chillDur));
+  if (msg.sunderDur) boss.sunderTimer = Math.max(boss.sunderTimer || 0, Number(msg.sunderDur));
+  addFloat(boss.x, boss.y, `${dmg}${msg.isCrit ? "!" : ""}`, msg.isCrit ? "#fde047" : "#38bdf8");
+  spawnBurst(boss.x, boss.y, msg.isCrit ? "#fde047" : "#38bdf8", 7);
+  if (boss.hp <= 0 && !boss.enraged) {
+    boss.enraged = true;
+    boss.hp = boss.maxHp;
+    addFloat(boss.x, boss.y - 0.65, "PHASE 2 — ENRAGED!", "#ef4444");
+    spawnRing(boss.x, boss.y, 54, "#ef4444", 0.4);
+  }
+}
+
+function applyCoopReviveProgress(msg) {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s?.isCoopRaid || !p || !p.isDowned) return;
+  p.reviveProgress = Math.max(0, Math.min(1, Number(msg.progress) || 0));
+}
+
+function applyCoopReviveComplete() {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s?.isCoopRaid || !p || !p.isDowned) return;
+  const stats = getPlayerStats(p);
+  p.isDowned = false;
+  p.reviveProgress = 0;
+  p.hp = Math.round(stats.maxHp * 0.45);
+  p.iFrames = 2.0;
+  p.anim = "idle";
+  addFloat(p.x, p.y - 0.65, "REVIVED!", "#4ade80");
+  spawnRing(p.x, p.y, 44, "#4ade80", 0.4);
+  sfx.levelUp();
+  runtime.uiDirty = true;
+}
+
+function handleCoopNextBoss(msg) {
+  const s = runtime.state;
+  if (!s?.isCoopRaid || s.pvpMySlot === 0) return;
+  advanceToNextCoopBoss(Number(msg.bossIndex) || 0, msg.bossId);
+}
+
+function handleCoopRaidOver(msg) {
+  clearPvpBgHeartbeat();
+  const s = runtime.state;
+  if (!s?.isCoopRaid || s.pvpMatchOverShown) return;
+  s.pvpMatchOverShown = true;
+  s.pvpRoundEnded = true;
+  s.runEnded = true;
+  const won = Boolean(msg.victory);
+  if (won) {
+    runtime.meta.soulShards = (runtime.meta.soulShards || 0) + 4;
+    saveMeta();
+  }
+  const cleared = Number(msg.bossesCleared) || 0;
+  const total = Number(msg.totalBosses) || 1;
+  const sec = Math.max(0, Number(msg.elapsedSec) || Math.round(s.coopElapsed || 0));
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  showPvpMatchOverlay({
+    isWin: won,
+    eyebrow: won ? "CO-OP BOSS RAID · VICTORY" : "CO-OP BOSS RAID · TEAM WIPE",
+    title: won ? "RAID CLEARED!" : "RAID FAILED — ALL HEROES DOWN",
+    summary: won
+      ? `You and your ally defeated ${cleared}/${total} Boss${total > 1 ? "es" : ""} and earned +4 Soul Shards!`
+      : `Your party fell after clearing ${cleared}/${total} Boss${total > 1 ? "es" : ""}.`,
+    statsHtml: `
+      <div class="stat-pill"><span>BOSSES CLEARED</span><strong>${cleared} / ${total}</strong></div>
+      <div class="stat-pill"><span>RAID TIME</span><strong>${mm}:${ss}</strong></div>
+      <div class="stat-pill"><span>DAMAGE DEALT</span><strong>${(s.pvpStats?.damageDealt || 0).toLocaleString()}</strong></div>
+      <div class="stat-pill"><span>ARENA</span><strong>${s.level.pvpMap?.name || "Co-op"}</strong></div>
+    `,
+  });
+}
+
+// ============================================================================
+// Hook Wars (Split-River Hook Duel) Runtime & Sync
+// ============================================================================
+
+export function launchLocalHook(angle) {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s?.isHookWars || !p || p.hp <= 0 || s.pvpRoundEnded || s.runEnded) return;
+  if (s.hookWarsInFlight || (s.hookWarsCd || 0) > 0) return;
+  s.hookWarsInFlight = true;
+  p.anim = "cast";
+  p.animTimer = 0.42;
+  p.aimAngle = angle;
+  p.facingLeft = Math.cos(angle) < 0;
+  sfx.hookThrow?.();
+  const isHaste = s.hookWarsBuff === "haste";
+  const isLong = s.hookWarsBuff === "long";
+  const isCrimson = s.hookWarsBuff === "crimson";
+  if (isCrimson) {
+    s.hookWarsBuff = null;
+    s.hookWarsBuffTimer = 0;
+  }
+  const speed = isHaste ? 21.0 : 15.5;
+  const maxDist = isLong ? 21.5 : 16.5;
+  const hook = {
+    owner: "local",
+    slot: s.pvpMySlot || 0,
+    startX: p.x,
+    startY: p.y,
+    x: p.x,
+    y: p.y,
+    angle,
+    speed,
+    maxDist,
+    crimson: isCrimson,
+    dist: 0,
+    phase: "extend",
+    latched: false,
+  };
+  s.hookWarsHooks.push(hook);
+  if (pvpNet.connected) {
+    broadcastPvpAction({ kind: "hook_cast", x: p.x, y: p.y, angle, speed, maxDist, crimson: isCrimson });
+  }
+}
+
+function handleRemoteHookAction(act) {
+  const s = runtime.state;
+  const p = s?.player;
+  const opp = s?.pvpOpponent;
+  if (!s?.isHookWars || !p || !opp) return;
+  if (act.kind === "hook_cast") {
+    opp.anim = "cast";
+    opp.animTimer = 0.35;
+    opp.aimAngle = act.angle || 0;
+    opp.facingLeft = Math.cos(act.angle || 0) < 0;
+    sfx.hookThrow?.();
+    s.hookWarsHooks.push({
+      owner: "opp",
+      slot: s.pvpMySlot === 0 ? 1 : 0,
+      startX: Number(act.x) || opp.x,
+      startY: Number(act.y) || opp.y,
+      x: Number(act.x) || opp.x,
+      y: Number(act.y) || opp.y,
+      angle: Number(act.angle) || 0,
+      speed: Number(act.speed) || 15.5,
+      maxDist: Number(act.maxDist) || 16.5,
+      crimson: Boolean(act.crimson),
+      dist: 0,
+      phase: "extend",
+      latched: false,
+    });
+  } else if (act.kind === "hook_rune_spawn" && act.rune) {
+    s.hookWarsRune = act.rune;
+    addFloat(act.rune.x, act.rune.y - 0.6, `${act.rune.name} SPAWNED!`, act.rune.color || "#38bdf8");
+  } else if (act.kind === "hook_rune_grab") {
+    s.hookWarsRune = null;
+    s.hookWarsRuneTimer = 16.0;
+  } else if (act.kind === "hook_hit") {
+    const dmg = Math.max(100, Number(act.dmg) || 500);
+    p.hp = Math.max(0, p.hp - dmg);
+    p.hurtTimer = 0.25;
+    sfx.hookLatch?.();
+    addFloat(p.x, p.y - 0.5, act.headshot ? `HEADSHOT HOOK! -${dmg}` : `HOOKED! -${dmg}`, "#f43f5e");
+    spawnBurst(p.x, p.y, "#f43f5e", 16, 1.3);
+    if (p.hp <= 0) {
+      const oppSlot = s.pvpMySlot === 0 ? 1 : 0;
+      const mySpawn = s.level.pvpSpawns[s.pvpMySlot];
+      p.x = mySpawn.x + 0.5;
+      p.y = mySpawn.y + 0.5;
+      p.hp = 1000;
+      p.iFrames = 1.6;
+      addFloat(p.x, p.y - 0.5, "RESPAWNED!", "#38bdf8");
+      s.hookWarsScore[oppSlot] = (s.hookWarsScore[oppSlot] || 0) + 1;
+      broadcastPvpAction({ kind: "hook_score", scores: [...s.hookWarsScore] });
+    }
+  } else if (act.kind === "hook_score" && Array.isArray(act.scores)) {
+    s.hookWarsScore = [...act.scores];
+  }
+}
+
+export function finishHookWarsByTime() {
+  const s = runtime.state;
+  if (!s?.isHookWars || s.pvpRoundEnded || s.pvpMatchOverShown) return;
+  const sc0 = s.hookWarsScore?.[0] || 0;
+  const sc1 = s.hookWarsScore?.[1] || 0;
+  const isDraw = sc0 === sc1;
+  const winSlot = isDraw ? -1 : sc0 > sc1 ? 0 : 1;
+  s.pvpRoundEnded = true;
+  s.pvpMatchOverShown = true;
+  s.runEnded = true;
+  if (!s.isHookWarsBot && pvpNet.connected && s.pvpMySlot === 0) {
+    pvpNet.send({ type: "hook_match_over", winnerSlot: winSlot, scores: [...s.hookWarsScore] });
+  }
+  const won = winSlot === s.pvpMySlot;
+  const mySc = s.hookWarsScore[s.pvpMySlot] || 0;
+  const oppSc = s.hookWarsScore[s.pvpMySlot === 0 ? 1 : 0] || 0;
+  showPvpMatchOverlay({
+    isWin: won,
+    eyebrow: "HOOK WARS · TIME EXPIRED",
+    title: isDraw ? "DRAW — TIED HOOKS!" : won ? "HOOK MASTER VICTORY!" : "HOOKED TO DEFEAT!",
+    summary: `Final Hook Score: ${mySc} - ${oppSc}`,
+    isBotMatch: Boolean(s.isHookWarsBot),
+  });
+}
+
+function updateHookWarsFrame(dt) {
+  const s = runtime.state;
+  const p = s?.player;
+  const opp = s?.pvpOpponent;
+  const lvl = s?.level;
+  if (!s?.isHookWars || !p || !opp || !lvl || s.pvpRoundEnded || s.runEnded) return;
+
+  s.hookWarsCd = Math.max(0, (s.hookWarsCd || 0) - dt);
+  if (s.hookWarsBuffTimer > 0) {
+    s.hookWarsBuffTimer = Math.max(0, s.hookWarsBuffTimer - dt);
+    if (s.hookWarsBuffTimer <= 0) s.hookWarsBuff = null;
+  }
+
+  // Respawn destructible Hook Wars crates
+  if (Array.isArray(lvl.hookCrates)) {
+    for (const c of lvl.hookCrates) {
+      if (c.broken) {
+        c.respawnTimer = Math.max(0, (c.respawnTimer || 0) - dt);
+        if (c.respawnTimer <= 0) c.broken = false;
+      }
+    }
+  }
+
+  // Center River Rune spawner (host or solo bot)
+  const rmArena = lvl.rooms?.[0] || { cx: Math.floor(MAP_W / 2), cy: Math.floor(MAP_H / 2) };
+  if (!s.hookWarsRune && (s.isHookWarsBot || s.pvpMySlot === 0)) {
+    s.hookWarsRuneTimer = Math.max(0, (s.hookWarsRuneTimer ?? 10.0) - dt);
+    if (s.hookWarsRuneTimer <= 0) {
+      s.hookWarsRuneTimer = 16.0;
+      const runePool = [
+        { kind: "haste", name: "HASTE HOOK", color: "#38bdf8" },
+        { kind: "long", name: "LONG HOOK", color: "#a855f7" },
+        { kind: "crimson", name: "CRIMSON HOOK", color: "#f43f5e" },
+      ];
+      const pick = runePool[Math.floor(Math.random() * runePool.length)];
+      const riverLeft = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] : rmArena.cx;
+      s.hookWarsRune = {
+        ...pick,
+        x: riverLeft + 1.0,
+        y: rmArena.cy + 0.5 + (Math.random() - 0.5) * 7.0,
+      };
+      addFloat(s.hookWarsRune.x, s.hookWarsRune.y - 0.6, `${pick.name} SPAWNED!`, pick.color);
+      if (!s.isHookWarsBot && pvpNet.connected) {
+        broadcastPvpAction({ kind: "hook_rune_spawn", rune: s.hookWarsRune });
+      }
+    }
+  }
+
+  // Bot Hook AI
+  if (s.isHookWarsBot && opp.hp > 0) {
+    opp.hurtTimer = Math.max(0, (opp.hurtTimer || 0) - dt);
+    opp.animTimer = Math.max(0, (opp.animTimer || 0) - dt);
+    s.hookWarsBotDashCd = Math.max(0, (s.hookWarsBotDashCd || 0) - dt);
+    s.hookWarsBotMoveTimer = (s.hookWarsBotMoveTimer || 0) - dt;
+    const botHookActive = (s.hookWarsHooks || []).some((hk) => hk.owner === "opp");
+    const rm = lvl.rooms?.[0] || { x: 0, y: 0, w: MAP_W, h: MAP_H, cx: Math.floor(MAP_W / 2), cy: Math.floor(MAP_H / 2) };
+    const riverRight = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[1] : rm.cx + 1;
+    const minBotX = riverRight + 1.5;
+    const maxBotX = Math.max(minBotX + 1.5, rm.x + rm.w - 1.5);
+    const minBotY = rm.y + 1.5;
+    const maxBotY = Math.max(minBotY + 1.5, rm.y + rm.h - 1.5);
+
+    if (botHookActive) {
+      opp.anim = "cast";
+    } else {
+      let dodgeX = 0;
+      let dodgeY = 0;
+      let underThreat = false;
+      for (const hk of s.hookWarsHooks || []) {
+        if (hk.owner !== "local" || hk.phase !== "extend") continue;
+        const rx = Math.cos(hk.angle);
+        const ry = Math.sin(hk.angle);
+        const toBotX = opp.x - hk.x;
+        const toBotY = opp.y - hk.y;
+        const proj = toBotX * rx + toBotY * ry;
+        if (proj > -0.4 && proj < 11.5) {
+          const perp = toBotX * -ry + toBotY * rx;
+          if (Math.abs(perp) < 1.55) {
+            underThreat = true;
+            const side = perp >= 0 ? 1 : -1;
+            dodgeX = -ry * side;
+            dodgeY = rx * side;
+            if (proj < 4.5 && s.hookWarsBotDashCd <= 0) {
+              s.hookWarsBotDashCd = 2.5;
+              tryMovePvpBot(opp, lvl, dodgeX * 1.45, dodgeY * 1.45);
+              spawnBurst(opp.x, opp.y, "#38bdf8", 8, 0.8);
+            }
+            break;
+          }
+        }
+      }
+
+      if (underThreat) {
+        const spd = 4.6;
+        tryMovePvpBot(opp, lvl, dodgeX * spd * dt, dodgeY * spd * dt);
+        opp.anim = "walk";
+      } else {
+        if (
+          s.hookWarsBotMoveTimer <= 0 ||
+          !Number.isFinite(s.hookWarsBotGoalX) ||
+          !Number.isFinite(s.hookWarsBotGoalY) ||
+          Math.hypot(s.hookWarsBotGoalX - opp.x, s.hookWarsBotGoalY - opp.y) < 0.45
+        ) {
+          s.hookWarsBotMoveTimer = 1.0 + Math.random() * 0.7;
+          const depthBias = Math.random() < 0.45 ? 0.25 : 0.75;
+          let gxPick = minBotX + (maxBotX - minBotX) * Math.min(1, Math.max(0, depthBias + (Math.random() - 0.5) * 0.35));
+          let gyPick = Math.max(minBotY, Math.min(maxBotY, p.y + (Math.random() - 0.5) * 5.2));
+          if (!isPvpBotTileWalkable(lvl, Math.floor(gxPick), Math.floor(gyPick))) {
+            gxPick = minBotX + (maxBotX - minBotX) * 0.5;
+            gyPick = rm.cy + 0.5;
+          }
+          s.hookWarsBotGoalX = gxPick;
+          s.hookWarsBotGoalY = gyPick;
+        }
+        const gx = s.hookWarsBotGoalX - opp.x;
+        const gy = s.hookWarsBotGoalY - opp.y;
+        const gDist = Math.hypot(gx, gy);
+        const spd = 3.55;
+        if (gDist > 0.25) {
+          tryMovePvpBot(opp, lvl, (gx / gDist) * spd * dt, (gy / gDist) * spd * dt);
+          opp.anim = "walk";
+        } else if (opp.animTimer <= 0) {
+          opp.anim = "idle";
+        }
+      }
+      // Keep bot strictly on its right side of the river
+      if (opp.x < minBotX) opp.x = minBotX;
+    }
+    opp.targetX = opp.x;
+    opp.targetY = opp.y;
+    const rawDist = Math.hypot(p.x - opp.x, p.y - opp.y);
+    const leadT = Math.min(0.45, rawDist / 15.0) * 0.7;
+    const aimX = p.x + (p.vx || 0) * leadT;
+    const aimY = p.y + (p.vy || 0) * leadT;
+    const aimAng = Math.atan2(aimY - opp.y, aimX - opp.x);
+    if (!botHookActive) {
+      opp.facingLeft = Math.cos(aimAng) < 0;
+      opp.aimAngle = aimAng;
+    }
+    s.hookWarsBotCd = Math.max(0, (s.hookWarsBotCd || 0) - dt);
+    if (!botHookActive && s.hookWarsBotCd <= 0) {
+      s.hookWarsBotCd = 1.25 + Math.random() * 0.6;
+      opp.anim = "cast";
+      opp.animTimer = 0.35;
+      sfx.hookThrow?.();
+      s.hookWarsHooks.push({
+        owner: "opp",
+        slot: 1,
+        startX: opp.x,
+        startY: opp.y,
+        x: opp.x,
+        y: opp.y,
+        angle: aimAng,
+        speed: 15.0,
+        maxDist: 16.5,
+        dist: 0,
+        phase: "extend",
+        latched: false,
+      });
+    }
+  }
+
+  // Update flying/retracting hooks
+  const riverLeft = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] : rmArena.cx;
+  const riverRight = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[1] : rmArena.cx + 1;
+  for (let i = (s.hookWarsHooks || []).length - 1; i >= 0; i--) {
+    const hk = s.hookWarsHooks[i];
+    if (hk.phase === "extend") {
+      const step = hk.speed * dt;
+      hk.dist += step;
+      hk.x = hk.startX + Math.cos(hk.angle) * hk.dist;
+      hk.y = hk.startY + Math.sin(hk.angle) * hk.dist;
+
+      // 1) Center River Rune grab
+      if (s.hookWarsRune && Math.hypot(hk.x - s.hookWarsRune.x, hk.y - s.hookWarsRune.y) <= 0.85) {
+        hk.phase = "retract";
+        hk.latchedRune = s.hookWarsRune;
+        s.hookWarsRune = null;
+        s.hookWarsRuneTimer = 16.0;
+        sfx.pickup?.();
+        spawnBurst(hk.x, hk.y, hk.latchedRune.color || "#38bdf8", 14, 1.15);
+        addFloat(hk.x, hk.y - 0.5, "RUNE SNATCHED!", hk.latchedRune.color || "#38bdf8");
+        if (!s.isHookWarsBot && pvpNet.connected && hk.owner === "local") {
+          broadcastPvpAction({ kind: "hook_rune_grab" });
+        }
+        continue;
+      }
+
+      // 2) Destructible Crate block
+      let hitCrate = false;
+      if (Array.isArray(lvl.hookCrates) && hk.dist > 1.1) {
+        for (const c of lvl.hookCrates) {
+          if (!c.broken && Math.hypot(hk.x - (c.x + 0.5), hk.y - (c.y + 0.5)) <= 0.72) {
+            c.broken = true;
+            c.respawnTimer = 14.0;
+            hk.phase = "retract";
+            if (hk.owner === "local") s.hookWarsStreak = 0;
+            sfx.hit?.();
+            spawnBurst(c.x + 0.5, c.y + 0.5, "#d97706", 12, 1.0);
+            addFloat(c.x + 0.5, c.y, "CRATE BLOCKED!", "#fbbf24");
+            hitCrate = true;
+            break;
+          }
+        }
+      }
+      if (hitCrate) continue;
+
+      const target = hk.owner === "local" ? opp : p;
+      if (target && target.hp > 0 && Math.hypot(hk.x - target.x, hk.y - target.y) <= 0.85) {
+        hk.phase = "retract";
+        hk.latched = true;
+        const isHeadshot = hk.dist >= 9.5;
+        const dmg = isHeadshot || hk.crimson ? 1000 : 500;
+        sfx.hookLatch?.();
+        spawnBurst(target.x, target.y, hk.crimson ? "#fb7185" : "#f43f5e", 16, 1.3);
+        if (hk.owner === "local") {
+          s.hookWarsStreak = (s.hookWarsStreak || 0) + 1;
+          const distStr = `${hk.dist.toFixed(1)}m`;
+          const streakStr =
+            s.hookWarsStreak >= 4
+              ? ` · ${s.hookWarsStreak}x GODLIKE!`
+              : s.hookWarsStreak >= 2
+                ? ` · ${s.hookWarsStreak}x STREAK!`
+                : "";
+          const label = isHeadshot
+            ? `HEADSHOT ${distStr}! -${dmg}${streakStr}`
+            : hk.crimson
+              ? `CRIMSON HOOK ${distStr}! -${dmg}${streakStr}`
+              : `HOOKED ${distStr}! -${dmg}${streakStr}`;
+          addFloat(target.x, target.y - 0.5, label, isHeadshot || hk.crimson ? "#fde047" : "#fb923c");
+          if (s.isHookWarsBot) {
+            opp.hp = Math.max(0, opp.hp - dmg);
+            if (opp.hp > 0) {
+              hk.pullTarget = opp;
+              hk.pullMinX = riverRight + 1.1;
+              hk.pullMaxX = rmArena.x + rmArena.w - 1.2;
+            } else {
+              sfx.hookKill?.();
+              s.hookWarsScore[0] = (s.hookWarsScore[0] || 0) + 1;
+              const oppSpawn = lvl.pvpSpawns[1];
+              opp.x = oppSpawn.x + 0.5;
+              opp.y = oppSpawn.y + 0.5;
+              opp.targetX = opp.x;
+              opp.targetY = opp.y;
+              opp.hp = 1000;
+              addFloat(opp.x, opp.y - 0.5, "RESPAWNED!", "#38bdf8");
+            }
+          } else {
+            broadcastPvpAction({ kind: "hook_hit", dmg, headshot: isHeadshot || hk.crimson });
+          }
+        } else if (s.isHookWarsBot) {
+          p.hp = Math.max(0, p.hp - dmg);
+          addFloat(p.x, p.y - 0.5, isHeadshot ? `HEADSHOT HOOK! -${dmg}` : `HOOKED! -${dmg}`, "#ef4444");
+          if (p.hp > 0) {
+            hk.pullTarget = p;
+            hk.pullMinX = rmArena.x + 1.2;
+            hk.pullMaxX = riverLeft - 0.5;
+          } else {
+            sfx.hookKill?.();
+            s.hookWarsScore[1] = (s.hookWarsScore[1] || 0) + 1;
+            const mySpawn = lvl.pvpSpawns[0];
+            p.x = mySpawn.x + 0.5;
+            p.y = mySpawn.y + 0.5;
+            p.hp = 1000;
+            p.iFrames = 1.6;
+            addFloat(p.x, p.y - 0.5, "RESPAWNED!", "#38bdf8");
+          }
+        }
+      } else if (hk.dist >= hk.maxDist) {
+        hk.phase = "retract";
+        if (hk.owner === "local") s.hookWarsStreak = 0;
+      }
+    } else {
+      hk.dist -= hk.speed * 1.15 * dt;
+      hk.x = hk.startX + Math.cos(hk.angle) * Math.max(0, hk.dist);
+      hk.y = hk.startY + Math.sin(hk.angle) * Math.max(0, hk.dist);
+      if (hk.latchedRune) {
+        hk.latchedRune.x = hk.x;
+        hk.latchedRune.y = hk.y;
+      }
+      if (hk.pullTarget && hk.pullTarget.hp > 0) {
+        const pt = hk.pullTarget;
+        const nextX = Math.max(hk.pullMinX, Math.min(hk.pullMaxX, hk.x));
+        const nextY = Math.max(rmArena.y + 1.2, Math.min(rmArena.y + rmArena.h - 1.2, hk.y));
+        if (isPvpBotTileWalkable(lvl, Math.floor(nextX), Math.floor(pt.y))) pt.x = nextX;
+        if (isPvpBotTileWalkable(lvl, Math.floor(pt.x), Math.floor(nextY))) pt.y = nextY;
+        pt.targetX = pt.x;
+        pt.targetY = pt.y;
+      }
+      if (hk.dist <= 0.25) {
+        if (hk.latchedRune && hk.owner === "local") {
+          s.hookWarsBuff = hk.latchedRune.kind;
+          s.hookWarsBuffTimer = hk.latchedRune.kind === "crimson" ? 15.0 : 10.0;
+          addFloat(p.x, p.y - 0.7, `${hk.latchedRune.name} ACTIVE!`, hk.latchedRune.color || "#38bdf8");
+        }
+        if (hk.owner === "local") {
+          s.hookWarsInFlight = false;
+          s.hookWarsCd = s.hookWarsBuff === "haste" ? 0.5 : 1.0;
+        }
+        s.hookWarsHooks.splice(i, 1);
+      }
+    }
+  }
 }

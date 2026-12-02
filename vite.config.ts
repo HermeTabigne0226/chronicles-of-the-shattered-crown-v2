@@ -13,7 +13,7 @@ export default defineConfig({
     host: true,
     proxy: {
       "/ws": {
-        target: "ws://localhost:8080",
+        target: "ws://127.0.0.1:8080",
         ws: true,
       },
     },

@@ -8,6 +8,7 @@ import {
   openConfirmDialog,
   openHeroDialog,
   openLoadoutDialog,
+  openMultiplayerHubDialog,
   openPvpDialog,
   openSkillDialog,
   quickPotion,
@@ -531,7 +532,7 @@ function setupControls() {
   });
 
   document.getElementById("menu-btn-pvp")?.addEventListener("click", () => {
-    openPvpDialog();
+    openMultiplayerHubDialog();
   });
 
   document.getElementById("menu-btn-resume").addEventListener("click", () => {
