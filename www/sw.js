@@ -1,4 +1,4 @@
-const CACHE_NAME = "shattered-crown-v218-61b6d892";
+const CACHE_NAME = "shattered-crown-v220-5bfe8a38";
 
 const PRECACHE_URLS = [
   "./",
@@ -12,8 +12,8 @@ const PRECACHE_URLS = [
   "./assets/dash_ranger-DyBhHMzg.png",
   "./assets/game_logo-B_rJjVgK.png",
   "./assets/health_potion-1Y8N7r3Y.png",
-  "./assets/index-2oBwoVoj.js",
-  "./assets/index-CZ-i6_EK.css",
+  "./assets/index-BJwIseji.css",
+  "./assets/index-ctyzO1z6.js",
   "./assets/jan_gamedev_logo-Dxt9jcSs.jpg",
   "./assets/joystick_base-2xU3nKIa.png",
   "./assets/joystick_knob-Dzk_2GAB.png",

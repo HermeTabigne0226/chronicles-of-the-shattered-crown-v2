@@ -1929,7 +1929,7 @@
   top: 0;
   inset-inline: 0;
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 12px max(10px, env(safe-area-inset-left));
-  background: linear-gradient(180deg, rgba(6, 9, 16, 0.78) 0%, rgba(6, 9, 16, 0.32) 68%, rgba(6, 9, 16, 0) 100%);
+  background: linear-gradient(180deg, rgba(6, 10, 20, 0.86) 0%, rgba(8, 13, 26, 0.42) 68%, rgba(6, 9, 16, 0) 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;

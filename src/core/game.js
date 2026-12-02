@@ -618,7 +618,7 @@ function setupControls() {
     const refreshUpdBtn = document.getElementById("btn-update-refresh");
     const laterBtn = document.getElementById("btn-update-later");
 
-    let pendingApkUrl = "https://github.com/HermeTabigne0226/Game-Development/releases/latest/download/Chronicles-of-the-Shattered-Crown.apk";
+    let pendingApkUrl = "https://github.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/tag/latest-apk";
     let pendingWebReload = false;
 
     window.__onApkUpdateEvent = (ev) => {
@@ -699,8 +699,8 @@ function setupControls() {
 
       try {
         const [relOut, pkgOut] = await Promise.allSettled([
-          fetch("https://api.github.com/repos/HermeTabigne0226/Game-Development/releases/tags/latest-apk", { cache: "no-store" }),
-          fetch("https://raw.githubusercontent.com/HermeTabigne0226/Game-Development/main/package.json", { cache: "no-store" }),
+          fetch("https://api.github.com/repos/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/tags/latest-apk", { cache: "no-store" }),
+          fetch("https://raw.githubusercontent.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/main/package.json", { cache: "no-store" }),
         ]);
 
         let apkVer = null;
@@ -785,8 +785,8 @@ function setupControls() {
       } catch {}
       try {
         const [relOut, pkgOut] = await Promise.allSettled([
-          fetch("https://api.github.com/repos/HermeTabigne0226/Game-Development/releases/tags/latest-apk", { cache: "no-store" }),
-          fetch("https://raw.githubusercontent.com/HermeTabigne0226/Game-Development/main/package.json", { cache: "no-store" }),
+          fetch("https://api.github.com/repos/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/tags/latest-apk", { cache: "no-store" }),
+          fetch("https://raw.githubusercontent.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/main/package.json", { cache: "no-store" }),
         ]);
         let candidate = null;
         if (relOut.status === "fulfilled" && relOut.value.ok) {

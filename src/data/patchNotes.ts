@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.4.2.0 Beta";
+export const GAME_VERSION = "v.1.5.0";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,15 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0",
+    title: "All-New Astral & Imperial Look, Skill Tester Sandbox & PvP Polish",
+    notes: [
+      "All-New v1.5.0 Visual Refresh: Re-styled the Main Menu stage, crest halo, imperial buttons, frosted-glass HUD panels, skill bar glow, and PvP Arena cards in an Astral Obsidian & Imperial Gold palette.",
+      "Skill Tester Sandbox: Added a solo sandbox in Arena -> Solo vs AI with instant entry, live Class & 3+1 Skill swapping, ⚡ No Cooldown mode, Idle Dummy / Active AI toggle, and live DPS readout.",
+      "PvP & Visual Polish: Fixed Inferno Vortex multi-pulse hazard rendering, synced AI Meteor Strike landing & telegraph circle, updated Mana Shield to a crisp 0.72s cast hexagon flash, and updated Android APK download links to v2.",
+    ],
+  },
   {
     version: "v.1.4.2.0 Beta",
     title: "Phaser 3 WebGL Combat Juice, Boss Intro & Mobile UX Polish",
