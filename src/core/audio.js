@@ -7,6 +7,32 @@ class SoundEngine {
     this.volumeScale = 1.0;
     this._noiseBuf = null;
     this._activeVoices = 0;
+    this._pan = 0;
+  }
+
+  playAt(worldX, listenerX, fn) {
+    if (typeof fn !== "function") return;
+    const prev = this._pan;
+    if (Number.isFinite(worldX) && Number.isFinite(listenerX)) {
+      this._pan = Math.max(-0.85, Math.min(0.85, (worldX - listenerX) / 6.5));
+    }
+    try {
+      fn();
+    } finally {
+      this._pan = prev;
+    }
+  }
+
+  _connectOutput(ctx, node) {
+    if (Math.abs(this._pan) > 0.03 && typeof ctx.createStereoPanner === "function") {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(this._pan, ctx.currentTime);
+      node.connect(panner);
+      panner.connect(ctx.destination);
+      return panner;
+    }
+    node.connect(ctx.destination);
+    return null;
   }
 
   _getNoiseBuffer(ctx) {
@@ -53,10 +79,10 @@ class SoundEngine {
     gain.gain.setValueAtTime(volume * this.volumeScale, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    const panner = this._connectOutput(ctx, gain);
     osc.onended = () => {
       this._activeVoices = Math.max(0, this._activeVoices - 1);
-      try { osc.disconnect(); gain.disconnect(); } catch {}
+      try { osc.disconnect(); gain.disconnect(); panner?.disconnect(); } catch {}
     };
     osc.start(now);
     osc.stop(now + duration);
@@ -81,16 +107,20 @@ class SoundEngine {
     nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     noise.connect(filter);
     filter.connect(nGain);
-    nGain.connect(ctx.destination);
+    const panner = this._connectOutput(ctx, nGain);
     noise.onended = () => {
       this._activeVoices = Math.max(0, this._activeVoices - 1);
-      try { noise.disconnect(); filter.disconnect(); nGain.disconnect(); } catch {}
+      try { noise.disconnect(); filter.disconnect(); nGain.disconnect(); panner?.disconnect(); } catch {}
     };
     noise.start(now, 0, dur);
     // Metallic blade slice
     this.playTone(620, 0.09, "sawtooth", 0.06, 170);
   }
   hit() { this.playTone(140, 0.12, "square", 0.1, 55); }
+  hurt() {
+    this.playTone(115, 0.14, "sawtooth", 0.09, 48);
+    this.hit();
+  }
   dash() { this.playTone(260, 0.14, "triangle", 0.09, 620); }
   arrow() {
     this.playTone(540, 0.07, "triangle", 0.08, 220);
@@ -308,6 +338,19 @@ class SoundEngine {
   critHit() {
     this.playTone(920, 0.08, "triangle", 0.07, 1380);
   }
+  divineCharge(dur = 2.0) {
+    const span = Math.max(0.5, Math.min(2.4, dur));
+    this.playTone(220, span * 0.65, "sine", 0.07, 440);
+    this.playTone(330, span * 0.7, "triangle", 0.05, 660);
+    setTimeout(() => this.playTone(440, span * 0.45, "sine", 0.06, 880), Math.round(span * 360));
+    setTimeout(() => this.playTone(110, span * 0.35, "triangle", 0.08, 165), Math.round(span * 480));
+  }
+  divineSlam() {
+    this.ultSlam();
+    this.playTone(115, 0.38, "sine", 0.2, 34);
+    this.playTone(680, 0.26, "triangle", 0.08, 420);
+    setTimeout(() => this.playTone(1020, 0.34, "sine", 0.06, 760), 45);
+  }
   windVolley() {
     this.playTone(460, 0.12, "triangle", 0.08, 220);
     setTimeout(() => this.playTone(640, 0.1, "sine", 0.06, 340), 45);
@@ -337,9 +380,25 @@ class SoundEngine {
     setTimeout(() => this.playTone(392, 0.32, "sawtooth", 0.075, 415), 220);
     setTimeout(() => this.playTone(196, 0.32, "triangle", 0.06), 220);
   }
+  zap() {
+    this.playTone(960, 0.09, "sawtooth", 0.07, 420);
+    this.playTone(1480, 0.07, "square", 0.04, 680);
+  }
+  victory() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      setTimeout(() => this.playTone(f, i === 3 ? 0.38 : 0.14, "triangle", 0.09), i * 95);
+    });
+  }
+  gameOver() {
+    const notes = [392, 349.23, 311.13, 261.63];
+    notes.forEach((f, i) => {
+      setTimeout(() => this.playTone(f, i === 3 ? 0.42 : 0.18, "sawtooth", 0.075), i * 130);
+    });
+  }
   stairs() { this.playTone(220, 0.24, "sine", 0.08, 440); }
   playClip(src, volume = 0.55) {
-    if (this.muted || typeof Audio === "undefined") return;
+    if (!src || this.muted || typeof Audio === "undefined") return;
     try {
       if (!this._clipCache) this._clipCache = new Map();
       let pool = this._clipCache.get(src);
@@ -374,8 +433,24 @@ class MusicPlayer {
   constructor() {
     this.currentKey = null;
     this.audio = null;
+    this._fadingAudio = null;
+    this._fadeTimer = null;
     this.muted = false;
     this.volume = 0.22;
+  }
+
+  _clearFade() {
+    if (this._fadeTimer) {
+      clearInterval(this._fadeTimer);
+      this._fadeTimer = null;
+    }
+    if (this._fadingAudio) {
+      try {
+        this._fadingAudio.pause();
+        this._fadingAudio.currentTime = 0;
+      } catch {}
+      this._fadingAudio = null;
+    }
   }
 
   setLevel(level) {
@@ -395,26 +470,57 @@ class MusicPlayer {
     this.currentKey = key;
     let src = BGM_TRACKS[key];
     if (!src) return;
-    if (!this.audio) {
-      this.audio = new Audio();
-      this.audio.loop = true;
-      this.audio.preload = "metadata";
-    } else {
-      this.audio.pause();
-    }
-    if (src.endsWith(".ogg") && !this.audio.canPlayType("audio/ogg; codecs=vorbis")) {
+
+    this._clearFade();
+    const prevAudio = this.audio;
+    const nextAudio = new Audio();
+    nextAudio.loop = true;
+    nextAudio.preload = "metadata";
+    if (src.endsWith(".ogg") && !nextAudio.canPlayType("audio/ogg; codecs=vorbis")) {
       src = src.replace(/\.ogg$/i, ".wav");
     }
-    this.audio.src = src;
-    this.audio.currentTime = 0;
-    this.audio.volume = this.muted ? 0 : this.volume;
-    if (!this.muted) {
-      this.audio.play().catch(() => {});
+    nextAudio.src = src;
+    nextAudio.currentTime = 0;
+    this.audio = nextAudio;
+
+    if (this.muted) {
+      if (prevAudio) prevAudio.pause();
+      nextAudio.volume = 0;
+      return;
     }
+
+    if (!prevAudio || prevAudio.paused) {
+      nextAudio.volume = this.volume;
+      nextAudio.play().catch(() => {});
+      return;
+    }
+
+    this._fadingAudio = prevAudio;
+    const startPrevVol = prevAudio.volume;
+    const targetVol = this.volume;
+    nextAudio.volume = 0;
+    nextAudio.play().catch(() => {});
+
+    const steps = 18;
+    let step = 0;
+    this._fadeTimer = setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      if (this._fadingAudio) {
+        this._fadingAudio.volume = Math.max(0, startPrevVol * (1 - t));
+      }
+      if (this.audio === nextAudio && !this.muted) {
+        nextAudio.volume = Math.min(targetVol, targetVol * t);
+      }
+      if (step >= steps) {
+        this._clearFade();
+      }
+    }, 34);
   }
 
   setMuted(muted) {
     this.muted = muted;
+    if (muted) this._clearFade();
     if (this.audio) {
       this.audio.volume = muted ? 0 : this.volume;
       if (muted) this.audio.pause();
@@ -429,6 +535,7 @@ class MusicPlayer {
   }
 
   pauseForBackground() {
+    this._clearFade();
     if (this.audio && !this.audio.paused) {
       this.audio.pause();
     }

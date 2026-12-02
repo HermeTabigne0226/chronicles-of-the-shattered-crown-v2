@@ -19,11 +19,18 @@ import {
   PVP_MAPS,
   pvpHooks,
   pvpNet,
+  resetPvpSandbox,
   setPvpMode,
   setSavedLanUrl,
+  startPvpSandboxMatch,
   startSoloPvpBotMatch,
+  switchPvpSandboxClass,
+  togglePvpSandboxBot,
+  togglePvpSandboxNoCd,
+  updatePvpSandboxLoadout,
 } from "./pvp.js";
 import { runtime } from "../core/state.js";
+import { mountLoadoutPresetStrip } from "../ui/dialogs.js";
 
 function escapeHtml(val) {
   return String(val ?? "")
@@ -40,6 +47,7 @@ export function openPvpDialog(initialView = null) {
 
   const modeNetBtn = document.getElementById("btn-pvp-mode-network");
   const modeLanBtn = document.getElementById("btn-pvp-mode-lan");
+  const mpViewTabs = document.getElementById("pvp-mp-view-tabs");
   const viewJoinBtn = document.getElementById("btn-pvp-view-join");
   const viewCreateBtn = document.getElementById("btn-pvp-view-create");
   const viewSoloBtn = document.getElementById("btn-pvp-view-solo");
@@ -151,6 +159,7 @@ export function openPvpDialog(initialView = null) {
   }
   const prefs = openPvpDialog._prefs;
   let selectedMapId = 0;
+  let soloMapId = Number(document.getElementById("pvp-bot-map")?.value || 0);
   let pvpHeroClass = prefs.heroClass;
   let pvpLoadout = [...prefs.loadout];
   let readyState = false;
@@ -195,17 +204,19 @@ export function openPvpDialog(initialView = null) {
   }
 
   function syncModeAndLanHostUI() {
+    const isSolo = activeView === "solo";
     const isLan = activeMode === "lan";
     if (modeNetBtn) {
-      modeNetBtn.classList.toggle("active", !isLan);
-      modeNetBtn.setAttribute("aria-selected", String(!isLan));
+      modeNetBtn.classList.toggle("active", !isSolo && !isLan);
+      modeNetBtn.setAttribute("aria-selected", String(!isSolo && !isLan));
     }
     if (modeLanBtn) {
-      modeLanBtn.classList.toggle("active", isLan);
-      modeLanBtn.setAttribute("aria-selected", String(isLan));
+      modeLanBtn.classList.toggle("active", !isSolo && isLan);
+      modeLanBtn.setAttribute("aria-selected", String(!isSolo && isLan));
     }
-    if (netBar) netBar.hidden = isLan || pvpNet.connected || pvpNet.connecting || pvpNet.waking;
-    if (lanPanel) lanPanel.hidden = !isLan;
+    if (mpViewTabs) mpViewTabs.hidden = isSolo;
+    if (netBar) netBar.hidden = isSolo || isLan || pvpNet.connected || pvpNet.connecting || pvpNet.waking;
+    if (lanPanel) lanPanel.hidden = isSolo || !isLan;
 
     const isLanJoin = lanRole === "join";
     if (lanRoleJoinBtn) {
@@ -487,6 +498,37 @@ export function openPvpDialog(initialView = null) {
     syncSelectedMapSummary();
   }
 
+  function renderSoloMapPicker() {
+    const grid = document.getElementById("pvp-solo-map-grid");
+    const hiddenMapInput = document.getElementById("pvp-bot-map");
+    const subEl = document.getElementById("pvp-solo-map-subtitle");
+    if (hiddenMapInput) hiddenMapInput.value = String(soloMapId);
+    const activeMap = PVP_MAPS.find((x) => x.id === soloMapId) || PVP_MAPS[0];
+    if (subEl && activeMap) subEl.textContent = `${activeMap.name} · ${activeMap.subtitle}`;
+    if (!grid) return;
+    grid.innerHTML = "";
+    for (const m of PVP_MAPS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `pvp-solo-map-card ${m.id === soloMapId ? "selected" : ""}`;
+      btn.title = `${m.name} — ${m.desc}`;
+      const preview = createMapPreviewEl(m, 88, 50);
+      const meta = document.createElement("div");
+      meta.className = "pvp-solo-map-meta";
+      const strong = document.createElement("strong");
+      strong.textContent = m.name;
+      const span = document.createElement("span");
+      span.textContent = m.subtitle;
+      meta.append(strong, span);
+      btn.append(preview, meta);
+      btn.addEventListener("click", () => {
+        soloMapId = m.id;
+        renderSoloMapPicker();
+      });
+      grid.appendChild(btn);
+    }
+  }
+
   function renderHostRoomMapGrid(activeMapId) {
     if (!hostMapGrid) return;
     hostMapGrid.innerHTML = "";
@@ -508,8 +550,13 @@ export function openPvpDialog(initialView = null) {
   }
 
   function renderPvpUI(evt) {
+    const isSoloMode = activeView === "solo";
+    const inRoom = Boolean(pvpNet.room);
     if (connPill) {
-      if (pvpNet.connected) {
+      if (isSoloMode && !inRoom) {
+        connPill.textContent = "Offline · AI Mode";
+        connPill.className = "pvp-conn-pill solo";
+      } else if (pvpNet.connected) {
         const pingTxt = typeof runtime.netPingMs === "number" ? ` · ${Math.round(runtime.netPingMs)} ms` : "";
         connPill.textContent = `Connected${pingTxt}`;
         connPill.className = "pvp-conn-pill online";
@@ -525,12 +572,18 @@ export function openPvpDialog(initialView = null) {
       }
     }
 
+    if (mpViewTabs) mpViewTabs.hidden = isSoloMode || inRoom;
     if (netBar) {
-      netBar.hidden = activeMode === "lan" || pvpNet.connected || pvpNet.connecting || pvpNet.waking;
+      netBar.hidden = isSoloMode || activeMode === "lan" || pvpNet.connected || pvpNet.connecting || pvpNet.waking;
+    }
+    if (lanPanel) {
+      lanPanel.hidden = isSoloMode || activeMode !== "lan";
     }
 
     if (statusEl) {
-      if (pvpNet.lastError) {
+      if (isSoloMode && !inRoom) {
+        statusEl.hidden = true;
+      } else if (pvpNet.lastError) {
         statusEl.hidden = false;
         statusEl.textContent = pvpNet.lastError;
         statusEl.className = "pvp-status-msg error";
@@ -552,7 +605,6 @@ export function openPvpDialog(initialView = null) {
     if (createBtn) createBtn.disabled = !pvpNet.connected;
     if (refreshBtn) refreshBtn.disabled = !pvpNet.connected;
 
-    const inRoom = Boolean(pvpNet.room);
     const guideOpenBtn = document.getElementById("btn-pvp-guide-open");
     if (connPill && inRoom && pvpNet.room) {
       const pingTxt = typeof runtime.netPingMs === "number" ? ` · ${Math.round(runtime.netPingMs)} ms` : "";
@@ -587,34 +639,35 @@ export function openPvpDialog(initialView = null) {
     if (viewSoloSec) viewSoloSec.hidden = !isSoloView;
 
     if (!inRoom && windowFooterEl) {
+      const ctaIconEl = document.getElementById("pvp-footer-cta-icon");
+      const ctaLabelEl = document.getElementById("pvp-footer-cta-label");
+      const sandboxBtn = document.getElementById("btn-pvp-start-sandbox");
+      if (sandboxBtn) sandboxBtn.hidden = !isSoloView;
+      const setFooterCta = (icon, label, disabled) => {
+        if (ctaIconEl) ctaIconEl.textContent = icon;
+        if (ctaLabelEl) ctaLabelEl.textContent = label;
+        else if (footerCtaBtn) footerCtaBtn.textContent = `${icon} ${label}`;
+        if (footerCtaBtn) footerCtaBtn.disabled = Boolean(disabled);
+      };
       if (isSoloView) {
         const clsName = HERO_CLASSES[pvpHeroClass]?.name || "Hero";
         if (footerHintEl) {
           footerHintEl.textContent = `Offline Solo Sparring as ${clsName} (works without server)`;
         }
-        if (footerCtaBtn) {
-          footerCtaBtn.textContent = "Start Solo Duel";
-          footerCtaBtn.disabled = false;
-        }
+        setFooterCta("⚔️", "Start Solo Duel", false);
       } else if (isCreateView) {
         const clsName = HERO_CLASSES[pvpHeroClass]?.name || "Hero";
         if (footerHintEl) {
           footerHintEl.textContent = `Ready to host as ${clsName} (${activeMode === "lan" ? "LAN" : "Online"})`;
         }
-        if (footerCtaBtn) {
-          footerCtaBtn.textContent = "Create Lobby & Wait for Opponent";
-          footerCtaBtn.disabled = !pvpNet.connected;
-        }
+        setFooterCta("➕", "Create Lobby & Wait for Opponent", !pvpNet.connected);
       } else {
         if (footerHintEl) {
           footerHintEl.textContent = pvpNet.connected
             ? "Select a room above to join, or host your own match."
             : "Connect to a server above, or play Solo vs AI offline.";
         }
-        if (footerCtaBtn) {
-          footerCtaBtn.textContent = "+ Create Lobby";
-          footerCtaBtn.disabled = false;
-        }
+        setFooterCta("➕", "Create Lobby", false);
       }
     }
 
@@ -754,8 +807,8 @@ export function openPvpDialog(initialView = null) {
             vsDiv.innerHTML = `
               <span class="pvp-vs-badge">VS</span>
               <div class="pvp-vs-center-actions">
-                <button type="button" id="btn-pvp-start" class="btn btn-primary btn-sm"${pvpNet.mySlot === 0 && canAllStart ? "" : " hidden"}>Start Now</button>
-                <button type="button" id="btn-pvp-ready" class="btn ${isReadyNow ? "btn-secondary" : "btn-primary"} pvp-ready-center-btn">${isReadyNow ? "Cancel" : "Ready Up"}</button>
+                <button type="button" id="btn-pvp-start" class="btn btn-primary btn-sm"${pvpNet.mySlot === 0 && canAllStart ? "" : " hidden"}>⚔️ Start Now</button>
+                <button type="button" id="btn-pvp-ready" class="btn ${isReadyNow ? "btn-secondary" : "btn-primary"} pvp-ready-center-btn">${isReadyNow ? "✕ Cancel" : "✔ Ready Up"}</button>
               </div>
             `;
             vsDiv.querySelector("#btn-pvp-ready")?.addEventListener("click", () => {
@@ -810,8 +863,8 @@ export function openPvpDialog(initialView = null) {
               <div class="pvp-vs-skills">${skillsHtml}</div>
               ${isMe ? `
               <div class="pvp-vs-card-actions">
-                <button type="button" class="btn btn-secondary btn-sm pvp-card-action-btn" data-pvp-action="hero"${pl.ready ? " disabled" : ""}>Change Class</button>
-                <button type="button" class="btn btn-secondary btn-sm pvp-card-action-btn" data-pvp-action="skills"${pl.ready ? " disabled" : ""}>Change Skills (3+1)</button>
+                <button type="button" class="btn btn-secondary btn-sm pvp-card-action-btn" data-pvp-action="hero"${pl.ready ? " disabled" : ""}>🛡️ Change Class</button>
+                <button type="button" class="btn btn-secondary btn-sm pvp-card-action-btn" data-pvp-action="skills"${pl.ready ? " disabled" : ""}>✨ Change Skills (3+1)</button>
               </div>` : ""}
             `;
             if (isMe) {
@@ -984,6 +1037,7 @@ export function openPvpDialog(initialView = null) {
       if (activeView === "solo") return;
       activeView = "solo";
       openPvpDialog._activeView = activeView;
+      syncModeAndLanHostUI();
       renderPvpUI();
     };
   }
@@ -1004,24 +1058,33 @@ export function openPvpDialog(initialView = null) {
   if (searchLobbyInput) {
     searchLobbyInput.oninput = () => renderPvpUI();
   }
-  const launchSoloDuel = () => {
+  const launchSoloMode = (starterFn) => {
     const fighterName = getFighterName() || (HERO_CLASSES[pvpHeroClass]?.name || "Challenger");
     if (heroNameInput && !heroNameInput.value.trim()) heroNameInput.value = fighterName;
     try { localStorage.setItem(PVP_NAME_KEY, fighterName); } catch {}
     savePvpPreset();
     const botClass = document.getElementById("pvp-bot-class")?.value || "random";
+    const botSkillMode = document.getElementById("pvp-bot-skill-mode")?.value || "random";
     const difficulty = document.getElementById("pvp-bot-difficulty")?.value || "hard";
     const mapId = Number(document.getElementById("pvp-bot-map")?.value || 0);
-    startSoloPvpBotMatch({
+    starterFn({
       heroName: fighterName,
       heroClass: pvpHeroClass,
       loadout: pvpLoadout,
       botClass,
+      botSkillMode,
       difficulty,
       mapId,
     });
   };
+  const launchSoloDuel = () => launchSoloMode(startSoloPvpBotMatch);
+  const launchSoloSandbox = () => {
+    initPvpSandboxControls();
+    launchSoloMode(startPvpSandboxMatch);
+  };
   document.getElementById("btn-pvp-start-solo")?.addEventListener("click", launchSoloDuel);
+  const startSandboxBtn = document.getElementById("btn-pvp-start-sandbox");
+  if (startSandboxBtn) startSandboxBtn.onclick = launchSoloSandbox;
 
   if (footerCtaBtn) {
     footerCtaBtn.onclick = () => {
@@ -1039,23 +1102,43 @@ export function openPvpDialog(initialView = null) {
 
   if (modeNetBtn) {
     modeNetBtn.onclick = () => {
-      if (activeMode === "network") return;
+      const wasSolo = activeView === "solo";
+      if (wasSolo) {
+        activeView = "join";
+        openPvpDialog._activeView = activeView;
+      } else if (activeMode === "network") {
+        return;
+      }
+      const modeChanged = activeMode !== "network";
       activeMode = "network";
       setPvpMode("network");
       syncModeAndLanHostUI();
-      pvpNet.disconnect();
-      connectForMode("network");
+      if (modeChanged || !pvpNet.connected) {
+        if (modeChanged) pvpNet.disconnect();
+        connectForMode("network");
+      }
       renderPvpUI();
     };
   }
   if (modeLanBtn) {
     modeLanBtn.onclick = () => {
-      if (activeMode === "lan") return;
+      const wasSolo = activeView === "solo";
+      if (wasSolo) {
+        activeView = "join";
+        openPvpDialog._activeView = activeView;
+      } else if (activeMode === "lan") {
+        return;
+      }
+      const modeChanged = activeMode !== "lan";
       activeMode = "lan";
       setPvpMode("lan");
       syncModeAndLanHostUI();
-      pvpNet.disconnect();
-      if (window.location.protocol === "http:" || getLanStatusObj()?.running) {
+      if (modeChanged) {
+        pvpNet.disconnect();
+        if (window.location.protocol === "http:" || getLanStatusObj()?.running) {
+          connectForMode("lan");
+        }
+      } else if (!pvpNet.connected && (window.location.protocol === "http:" || getLanStatusObj()?.running)) {
         connectForMode("lan");
       }
       renderPvpUI();
@@ -1257,6 +1340,7 @@ export function openPvpDialog(initialView = null) {
   pvpHooks.onLobbyStateChange = renderPvpUI;
   syncModeAndLanHostUI();
   renderMapPicker();
+  renderSoloMapPicker();
   renderLobbyCharacterSetup();
   renderPvpUI();
   if (previewRafId) cancelAnimationFrame(previewRafId);
@@ -1275,14 +1359,16 @@ export function openPvpDialog(initialView = null) {
   };
   dlg.addEventListener("close", dlg._pvpCloseHandler, { once: true });
 
-  if (!pvpNet.connected && !pvpNet.connecting && !pvpNet.waking) {
-    if (activeMode === "network") {
-      connectForMode("network");
-    } else if (activeMode === "lan" && (window.location.protocol === "http:" || getLanStatusObj()?.running)) {
-      connectForMode("lan");
+  if (activeView !== "solo") {
+    if (!pvpNet.connected && !pvpNet.connecting && !pvpNet.waking) {
+      if (activeMode === "network") {
+        connectForMode("network");
+      } else if (activeMode === "lan" && (window.location.protocol === "http:" || getLanStatusObj()?.running)) {
+        connectForMode("lan");
+      }
+    } else if (pvpNet.connected) {
+      pvpNet.send({ type: "list_lobbies" });
     }
-  } else if (pvpNet.connected) {
-    pvpNet.send({ type: "list_lobbies" });
   }
 
   if (!dlg.open) dlg.showModal();
@@ -1553,7 +1639,55 @@ export function openPvpLoadoutDialog(onConfirm, onBack, initialLoadout = null, h
   };
 
   renderColumns();
+  mountLoadoutPresetStrip(
+    document.getElementById("pvp-loadout-preset-strip"),
+    resolvedClass,
+    () => selectedSlots,
+    (loaded) => {
+      slotPools.forEach((pool, idx) => {
+        const match = pool.find((sp) => sp.id === loaded[idx] || loaded.includes(sp.id));
+        if (match) selectedSlots[idx] = match.id;
+      });
+      renderColumns();
+    }
+  );
   if (!dlg.open) dlg.showModal();
 }
 
+function initPvpSandboxControls() {
+  const bar = document.getElementById("pvp-sandbox-bar");
+  if (!bar || bar.dataset.bound === "1") return;
+  bar.dataset.bound = "1";
+  bar.querySelectorAll("[data-sb-hero]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sfx.uiClick?.();
+      switchPvpSandboxClass(btn.dataset.sbHero);
+    });
+  });
+  document.getElementById("btn-sb-skills")?.addEventListener("click", () => {
+    const p = runtime.state?.player;
+    if (!p) return;
+    sfx.uiClick?.();
+    openPvpLoadoutDialog(
+      (nextLoadout) => updatePvpSandboxLoadout(nextLoadout),
+      null,
+      p.loadout,
+      p.heroClass
+    );
+  });
+  document.getElementById("btn-sb-nocd")?.addEventListener("click", () => {
+    sfx.uiClick?.();
+    togglePvpSandboxNoCd();
+  });
+  document.getElementById("btn-sb-bot")?.addEventListener("click", () => {
+    sfx.uiClick?.();
+    togglePvpSandboxBot();
+  });
+  document.getElementById("btn-sb-reset")?.addEventListener("click", () => {
+    sfx.uiClick?.();
+    resetPvpSandbox();
+  });
+}
+
 pvpHooks.openPvpDialog = openPvpDialog;
+pvpHooks.openLoadoutDialog = openPvpLoadoutDialog;

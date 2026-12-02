@@ -1,9 +1,10 @@
-const CACHE_NAME = "shattered-crown-v213";
+const CACHE_NAME = "shattered-crown-v218";
 
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  // __VITE_BUILD_ASSETS__
   "./styles/main.css",
   "./styles/pvp.css",
   "./assets/knob_sword.svg",

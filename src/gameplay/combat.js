@@ -1,4 +1,5 @@
 import { sfx } from "../core/audio.js";
+import { markTutorialAction } from "../core/tutorial.js";
 import { DIFFICULTIES, HERO_CLASSES, ITEMS, LORE_CODEX, SPELLS, rollEquipmentByFloor } from "../data/data.js";
 import { broadcastPvpAction, notifyLocalPvpDefeat, sendPvpHit } from "../pvp/pvp.js";
 import { MAP_H, MAP_W, TILE } from "./dungeon.js";
@@ -232,6 +233,7 @@ export function upgradeSkillById(spellId) {
       setTimeout(() => el.classList.remove("skill-upgraded"), 560);
     }
   }
+  markTutorialAction("skills");
 
   runtime.uiDirty = true;
   saveRun();
@@ -378,7 +380,7 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
     if ((p.pvpDmgTimer || 0) > 0) modDmg *= p.pvpDmgMult || 1.3;
     const outDmg = Math.max(4, Math.round(modDmg * 1.45));
     enemy.hurtTimer = 0.16;
-    s.shake = Math.max(s.shake, isCrit ? 5 : 2.5);
+    s.shake = Math.max(s.shake, isCrit ? 2.2 : 1.0);
     addFloat(enemy.x, enemy.y, `${outDmg}${isCrit ? "!" : ""}`, isCrit ? "#fde047" : "#f87171");
     spawnBurst(enemy.x, enemy.y, isCrit ? "#fde047" : "#ef4444", isCrit ? 12 : 8);
     emitHitPhaserFx(enemy, isCrit, options);
@@ -444,10 +446,10 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
   if (options.stunDur && enemy.hp > 0) {
     enemy.stunTimer = Math.max(enemy.stunTimer || 0, options.stunDur);
   }
-  s.shake = Math.max(s.shake, isHeavyCrit ? 7 : isCrit ? 5 : 2.5);
+  s.shake = Math.max(s.shake, isHeavyCrit ? 3.2 : isCrit ? 2.0 : 1.0);
   if (isCrit) {
     s.hitstop = Math.max(s.hitstop, isHeavyCrit ? 0.044 : 0.03);
-    sfx.critHit();
+    sfx.playAt(enemy.x, p.x, () => sfx.critHit());
     if (typeof window !== "undefined" && window.__phaserFx) {
       window.__phaserFx.impactStrike?.(
         enemy.x * TILE_SIZE,
@@ -563,6 +565,7 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
       return;
     }
     sfx.loot();
+    markTutorialAction("combat");
     if (!enemy.isClone) {
       s.kills += 1;
       recordBestiary(enemy, true);
@@ -654,6 +657,9 @@ export function damageEnemy(enemy, rawDmg, isCrit = false, sourceLabel = "strike
         spawnRing(x + 0.5, y + 0.5, 42, "#cbd5e1", 0.45);
         addFloat(p.x, p.y - 0.6, "STAIRS UNLOCKED!", "#38bdf8");
         addLog("All enemies defeated! The stone stairs to the next floor have appeared.", "story");
+        if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > 4.2 && !s.camReveal) {
+          s.camReveal = { targetX: x + 0.5, targetY: y + 0.5, duration: 1.35, timer: 1.35 };
+        }
       }
     }
     if (!enemy.isBoss && !enemy.isClone && s.level.isBossFloor) {
@@ -945,7 +951,7 @@ export function performMeleeAttack() {
     spawnRing(wx, wy, 42, "#ef4444", 0.28);
     spawnBurst(wx, wy, "#ef4444", 12, 1.15);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: wx, y: wy, sheetKey: "vfx_reaver_slash_3", sizePx: 84, duration: 0.34, angle });
+      broadcastPvpAction({ kind: "vfx_anim", x: wx, y: wy, sheetKey: "vfx_reaver_slash_3", sizePx: 84, duration: 0.34, angle, filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)" });
       broadcastPvpAction({ kind: "projectile", x: wx, y: wy, vx: Math.cos(angle) * waveSpeed, vy: Math.sin(angle) * waveSpeed, radius: 0.45, color: "#ef4444", isArrow: true, projKind: "blood_wave", pierce: false, life: 0.42 });
     }
   }
@@ -994,7 +1000,7 @@ export function performDash() {
   p.dashDirX = dx;
   p.dashDirY = dy;
   p.dashTimer = 0.16;
-  p.dashCd = s.isPvp ? 6.0 : getDashCooldown(p);
+  p.dashCd = s.isPvpSandbox && s.pvpSandboxNoCd ? 0 : s.isPvp ? 6.0 : getDashCooldown(p);
   p.iFrames = Math.max(p.iFrames, 0.24);
   p.facingLeft = dx < 0;
   if (p.heroClass === "mage" || p.heroClass === "gilded" || p.heroClass === "reaver") {
@@ -1017,7 +1023,11 @@ export function performDash() {
     spawnVfxAnim(p.x, p.y, "vfx_dark_1", 68, 0.42, { filter: "sepia(1) saturate(6) hue-rotate(-38deg) brightness(0.98) contrast(1.12)", alpha: 0.92 });
     spawnBurst(p.x, p.y, "#ef4444", 12, 1.05);
     spawnRing(p.x, p.y, 44, "#f43f5e", 0.26);
-    if (s.isPvp) broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#f43f5e", dur: 0.26 });
+    if (s.isPvp) {
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_new_vfx1_start", sizePx: 72, duration: 0.36, alpha: 0.9, sfx: "dash" });
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_dark_1", sizePx: 68, duration: 0.42, alpha: 0.92, filter: "sepia(1) saturate(6) hue-rotate(-38deg) brightness(0.98) contrast(1.12)" });
+      broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#f43f5e", dur: 0.26 });
+    }
   } else if (subType === "book") {
     const startX = p.x;
     const startY = p.y;
@@ -1043,8 +1053,8 @@ export function performDash() {
     spawnRing(bx, by, 54, "#c084fc", 0.28, { lineWidth: 1.8 });
     spawnBurst(bx, by, "#38bdf8", 8, 0.95);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx", x: startX, y: startY, sheetKey: "vfx_blink_dash", sizePx: 84, duration: 0.48, angle: Math.atan2(dy, dx) });
-      broadcastPvpAction({ kind: "vfx", x: bx, y: by, sheetKey: "vfx_shockwave_ring", sizePx: 96, duration: 0.34 });
+      broadcastPvpAction({ kind: "vfx", x: startX, y: startY, sheetKey: "vfx_blink_dash", sizePx: 84, duration: 0.48, angle: Math.atan2(dy, dx), sfx: "dash" });
+      broadcastPvpAction({ kind: "vfx", x: bx, y: by, sheetKey: "vfx_shockwave_ring", sizePx: 96, duration: 0.34, alpha: 0.7 });
     }
     const dmg = Math.max(2, Math.round(stats.atk * 0.75));
     for (const e of [...s.level.enemies]) {
@@ -1063,7 +1073,7 @@ export function performDash() {
     p.iFrames = Math.max(p.iFrames, 0.28);
     spawnBurst(p.x, p.y, "#38bdf8", 12, 1.05);
     spawnRing(p.x, p.y, 44, "#facc15", 0.26);
-    if (s.isPvp) broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#facc15", dur: 0.26 });
+    if (s.isPvp) broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#facc15", dur: 0.26, sfx: "dash" });
   } else if (subType === "arrows") {
     spawnBurst(p.x, p.y, "#4ade80", 12, 0.95);
     if (s.isPvp) {
@@ -1071,6 +1081,7 @@ export function performDash() {
       runtime.uiDirty = true;
       addFloat(p.x, p.y - 0.5, "+ATK SPD (2s)!", "#4ade80");
       spawnRing(p.x, p.y, 34, "#4ade80", 0.28);
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_air_burst", sizePx: 68, duration: 0.32, angle: getAimAngle(), sfx: "dash" });
       broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 34, color: "#4ade80", dur: 0.28 });
     }
     const aimAng = getAimAngle();
@@ -1175,7 +1186,7 @@ export function castSpell(spellId) {
       return;
     }
   }
-  s.spellCooldowns[spell.id] = spell.cooldowns[rIdx];
+  s.spellCooldowns[spell.id] = s.isPvpSandbox && s.pvpSandboxNoCd ? 0 : spell.cooldowns[rIdx];
   if (p.heroClass === "mage") {
     p.basicShotCount = (p.basicShotCount || 0) + 1;
     if (p.basicShotCount % 3 === 0) {
@@ -1219,7 +1230,7 @@ export function castSpell(spellId) {
     const beamPx = Math.max(96, Math.round(endDist * TILE_SIZE));
     spawnVfxAnim(p.x + dirX * 0.35, p.y + dirY * 0.35, "vfx_arcane_beam", beamPx, 0.45, { angle, anchorX: 0, anchorY: 0.5 });
     spawnBurst(endX, endY, "#38bdf8", 14, 1.1);
-    if (s.isPvp) broadcastPvpAction({ kind: "vfx", x: p.x + dirX * 0.35, y: p.y + dirY * 0.35, sheetKey: "vfx_arcane_beam", sizePx: beamPx, duration: 0.45, angle, anchorX: 0, anchorY: 0.5 });
+    if (s.isPvp) broadcastPvpAction({ kind: "vfx", x: p.x + dirX * 0.35, y: p.y + dirY * 0.35, sheetKey: "vfx_arcane_beam", sizePx: beamPx, duration: 0.45, angle, anchorX: 0, anchorY: 0.5, sfx: "smite" });
     s.shake = Math.max(s.shake, 4.5);
 
     const dmg = Math.round(stats.atk * spell.mults[rIdx]) + spell.flats[rIdx];
@@ -1311,7 +1322,7 @@ export function castSpell(spellId) {
       spell,
     });
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx", x: tx, y: ty + 0.25, sheetKey: "vfx_inferno_pillar", sizePx: vfxW, duration: zoneDur, anchorX: 0.5, anchorY: 0.88, loops: 3, scaleStart: 0.78, scaleEnd: 1.0 });
+      broadcastPvpAction({ kind: "vfx", x: tx, y: ty + 0.25, sheetKey: "vfx_inferno_pillar", sizePx: vfxW, duration: zoneDur, anchorX: 0.5, anchorY: 0.88, loops: 3, scaleStart: 0.78, scaleEnd: 1.0, sfx: "nova" });
       broadcastPvpAction({ kind: "ring", x: tx, y: ty, radPx: maxRad * TILE_SIZE, color: "#ef4444", dur: 0.42 });
     }
     for (const e of [...s.level.enemies]) {
@@ -1344,7 +1355,7 @@ export function castSpell(spellId) {
     spawnBurst(tx, ty, "#bae6fd", 18, 1.25);
     s.shake = Math.max(s.shake, 4.5);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx", x: tx, y: ty, sheetKey: "vfx_glacial_blizzard", sizePx: vfxSize, duration: zoneDur, anchorX: 0.5, anchorY: 0.72, loops: 3 });
+      broadcastPvpAction({ kind: "vfx", x: tx, y: ty, sheetKey: "vfx_glacial_blizzard", sizePx: vfxSize, duration: zoneDur, anchorX: 0.5, anchorY: 0.72, loops: 3, sfx: "blizzard" });
       broadcastPvpAction({ kind: "ring", x: tx, y: ty, radPx: rad * TILE_SIZE, color: "#38bdf8", dur: 0.45 });
     }
     // Persistent zone: enemies staying inside > freezeAfter seconds get frozen, hit once, then slowed
@@ -1400,7 +1411,10 @@ export function castSpell(spellId) {
       const segAngle = Math.atan2(dy, dx);
       const segPx = Math.max(76, Math.round(Math.hypot(dx, dy) * TILE_SIZE * 1.15));
       spawnVfxAnim(curX, curY, "vfx_chain_lightning", segPx, 0.42, { angle: segAngle, anchorX: 0, anchorY: 0.5 });
-      if (s.isPvp) broadcastPvpAction({ kind: "vfx", x: curX, y: curY, sheetKey: "vfx_chain_lightning", sizePx: segPx, duration: 0.42, angle: segAngle, anchorX: 0, anchorY: 0.5 });
+      if (s.isPvp) {
+        broadcastPvpAction({ kind: "vfx", x: curX, y: curY, sheetKey: "vfx_chain_lightning", sizePx: segPx, duration: 0.42, angle: segAngle, anchorX: 0, anchorY: 0.5, sfx: b === 0 ? "zap" : undefined });
+        broadcastPvpAction({ kind: "vfx_anim", x: best.x, y: best.y, sheetKey: "vfx_lightning_impact", sizePx: 64, duration: 0.34 });
+      }
       spawnBurst(best.x, best.y, "#7dd3fc", 10, 1.0);
       damageEnemy(best, dmg, false, spell.name, 0, 0, { isSkill: true, isAoe: true, canInterrupt: true });
       curX = best.x;
@@ -1410,7 +1424,7 @@ export function castSpell(spellId) {
       const tx = p.x + Math.cos(angle) * 4.0;
       const ty = p.y + Math.sin(angle) * 4.0;
       spawnVfxAnim(p.x, p.y, "vfx_chain_lightning", 128, 0.38, { angle, anchorX: 0, anchorY: 0.5 });
-      if (s.isPvp) broadcastPvpAction({ kind: "vfx", x: p.x, y: p.y, sheetKey: "vfx_chain_lightning", sizePx: 128, duration: 0.38, angle, anchorX: 0, anchorY: 0.5 });
+      if (s.isPvp) broadcastPvpAction({ kind: "vfx", x: p.x, y: p.y, sheetKey: "vfx_chain_lightning", sizePx: 128, duration: 0.38, angle, anchorX: 0, anchorY: 0.5, sfx: "zap" });
       spawnBurst(tx, ty, "#7dd3fc", 8, 0.8);
       addLog(`${spell.name} fizzled with no nearby targets.`, "info");
     }
@@ -1429,12 +1443,13 @@ export function castSpell(spellId) {
     p.manaShieldMpTickTimer = 1.0;
     p.manaShieldMpAccum = 0;
     p.skillHpRegen = { timer: spell.duration, tickTimer: 1.0, perSec: hpPerSec, accum: 0, color: "#4ade80" };
-    spawnVfxAnim(p.x, p.y, "vfx_mana_shield", 96, 0.72, { anchorX: 0.5, anchorY: 0.54 });
-    if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx", x: p.x, y: p.y, sheetKey: "vfx_mana_shield", sizePx: 96, duration: 0.72, anchorX: 0.5, anchorY: 0.54, sfx: "heal" });
-      broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 40, color: "#818cf8", dur: 0.38 });
-    }
+    spawnVfxAnim(p.x, p.y, "vfx_mana_shield", 64, 0.72, { followTarget: p, anchorX: 0.5, anchorY: 0.6, alpha: 0.88 });
     spawnRing(p.x, p.y, 40, "#818cf8", 0.38);
+    spawnBurst(p.x, p.y, "#818cf8", 14, 1.0);
+    if (s.isPvp) {
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_mana_shield", sizePx: 64, duration: 0.72, anchorX: 0.5, anchorY: 0.6, alpha: 0.88, followOpp: true });
+      broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 40, color: "#818cf8", dur: 0.38, sfx: "heal", manaShield: true, duration: spell.duration });
+    }
     addFloat(p.x, p.y - 0.4, `SHIELD +${bonus} DEF`, "#818cf8");
     addLog(`${spell.name}: Arcane Barrier active (+${bonus} DEF, +${hpPerSec} HP/s, +${mpPerSec} MP/s for ${spell.duration}s).`, "heal");
     return;
@@ -1482,7 +1497,9 @@ export function castSpell(spellId) {
         flipX: facingRight,
         anchorX: 0.5,
         anchorY: 0.78,
+        sfx: "magicOrb",
       });
+      broadcastPvpAction({ kind: "ring", x: tx, y: ty, radPx: rad * TILE_SIZE, color: "rgba(251, 146, 60, 0.8)", dur: impactDelay });
     }
     return;
   }
@@ -1794,14 +1811,14 @@ export function castSpell(spellId) {
   }
 
   if (spell.type === "ultimate_charge_stun") {
-    sfx.ultLeap();
     const chargeDur = s.isPvp ? 1.05 : spell.chargeTime;
+    sfx.divineCharge(chargeDur);
     p.anim = "attack";
     p.animTimer = chargeDur;
     p.ultCharge = { timer: chargeDur, duration: chargeDur, rankIdx: rIdx, spell };
     addFloat(p.x, p.y - 0.5, "CHARGING...", "#fde047");
     addLog(`${spell.name}: Raising sword (${chargeDur.toFixed(1)}s charge)...`, "story");
-    if (s.isPvp) broadcastPvpAction({ kind: "ult_charge", duration: chargeDur, radius: spell.radii[rIdx] });
+    if (s.isPvp) broadcastPvpAction({ kind: "ult_charge", duration: chargeDur, radius: spell.radii[rIdx], sfx: "divineCharge" });
     return;
   }
 
@@ -1906,7 +1923,7 @@ export function castSpell(spellId) {
     spawnVfxAnim(p.x, p.y, "vfx_holy_heal", 68, 0.75, { anchorX: 0.5, anchorY: 0.78 });
     spawnBurst(p.x, p.y, "#fb923c", 14, 1.1);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_holy_heal", sizePx: 68, duration: 0.75, opts: { anchorX: 0.5, anchorY: 0.78 }, sfx: "heal" });
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_holy_heal", sizePx: 68, duration: 0.75, opts: { anchorX: 0.5, anchorY: 0.78 }, sfx: "rallyHorn" });
     }
     addFloat(p.x, p.y - 0.35, `RALLY +${atkBonus} ATK`, spell.color || "#fb923c");
     addLog(`${spell.name}: +${atkBonus} ATK and +${hpPerSec} HP/s regen for ${spell.duration}s!`, "heal");
@@ -1998,7 +2015,7 @@ export function castSpell(spellId) {
       spell,
     };
     spawnVfxAnim(p.x, p.y, "vfx_storm_field", baseRad * TILE_SIZE * 1.9, 0.72, { followTarget: p, anchorX: 0.5, anchorY: 0.54 });
-    if (s.isPvp) broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_storm_field", sizePx: baseRad * TILE_SIZE * 1.9, duration: 0.72, sfx: "nova" });
+    if (s.isPvp) broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_storm_field", sizePx: baseRad * TILE_SIZE * 1.9, duration: 0.72, anchorX: 0.5, anchorY: 0.54, followOpp: true, sfx: "nova" });
     return;
   }
 
@@ -2038,8 +2055,12 @@ export function castSpell(spellId) {
     for (const e of [...s.level.enemies]) {
       const d = Math.hypot(e.x - tx, e.y - ty);
       if (d <= rad + 0.65) {
-        e.stunTimer = Math.max(e.stunTimer || 0, rootDur);
-        damageEnemy(e, initialDmg, false, `${spell.name} Pull`, 0, 0, { isSkill: true, isAoe: true, stunDur: rootDur });
+        if (!s.isPvp) {
+          e.stunTimer = Math.max(e.stunTimer || 0, rootDur);
+          damageEnemy(e, initialDmg, false, `${spell.name} Pull`, 0, 0, { isSkill: true, isAoe: true, stunDur: rootDur });
+        } else {
+          damageEnemy(e, initialDmg, false, `${spell.name} Pull`, 0, 0, { isSkill: true, isAoe: true, chillDur: 1.5 });
+        }
       }
     }
     addLog(`${spell.name}: Pulling enemies inward for 2.0s before collapse!`, "story");
@@ -2131,8 +2152,9 @@ export function castSpell(spellId) {
     });
     spawnBurst(vx, vy, "#ef4444", 12, 1.1);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: vx, y: vy, sheetKey: "vfx_reaver_sanguine_reap", sizePx: rad * TILE_SIZE * 1.4, duration: 0.42, angle });
-      broadcastPvpAction({ kind: "slash", x: p.x, y: p.y, angle, radius: rad * TILE_SIZE * 0.9, sheetKey: "vfx_greatsword_sweep", color: "#ef4444", life: 0.28 });
+      broadcastPvpAction({ kind: "vfx_anim", x: vx, y: vy, sheetKey: "vfx_reaver_sanguine_reap", sizePx: rad * TILE_SIZE * 1.4, duration: 0.42, angle, clip: "assets/generated/reaver-sfx/sfx_1a_sanguine_reap.wav", clipVol: 0.65 });
+      broadcastPvpAction({ kind: "vfx_anim", x: vx, y: vy, sheetKey: "vfx_reaver_blood_vfx1", sizePx: rad * TILE_SIZE * 1.3, duration: 0.46, angle, alpha: 0.9 });
+      broadcastPvpAction({ kind: "slash", x: p.x, y: p.y, angle, radius: rad * TILE_SIZE * 0.9, sheetKey: "vfx_reaver_slash_3", color: "#ef4444", life: 0.28 });
     }
     let totalHealed = 0;
     for (const e of [...s.level.enemies]) {
@@ -2185,7 +2207,8 @@ export function castSpell(spellId) {
       label: spell.name,
     });
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: sx, y: sy, sheetKey: "vfx_reaver_blood_lance", sizePx: 72, duration: 0.36, angle });
+      broadcastPvpAction({ kind: "vfx_anim", x: sx, y: sy, sheetKey: "vfx_reaver_blood_lance", sizePx: 72, duration: 0.36, angle, clip: "assets/generated/reaver-sfx/sfx_1b_blood_lance.wav", clipVol: 0.65 });
+      broadcastPvpAction({ kind: "vfx_anim", x: sx, y: sy, sheetKey: "vfx_reaver_blood_vfx2", sizePx: 82, duration: 0.44, angle, alpha: 0.9 });
       broadcastPvpAction({ kind: "projectile", x: sx, y: sy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, radius: 0.3, color: "#ef4444", isArrow: true, projKind: "piercing_lance", pierce: true, life: 0.55 });
     }
     return;
@@ -2223,8 +2246,8 @@ export function castSpell(spellId) {
     });
     spawnRing(tx, ty, rad * TILE_SIZE, "#ef4444", 0.4);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty + 0.2, sheetKey: "vfx_bleeding", sizePx: vortexW * 0.95, duration: 3.0, anchorX: 0.5, anchorY: 0.88, loops: 4 });
-      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty + 0.25, sheetKey: "vfx_reaver_crimson_vortex", sizePx: vortexW, duration: 3.0, anchorX: 0.5, anchorY: 0.88, loops: 4 });
+      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty + 0.2, sheetKey: "vfx_bleeding", sizePx: vortexW * 0.95, duration: 3.0, anchorX: 0.5, anchorY: 0.88, loops: 4, alpha: 0.92, clip: "assets/generated/reaver-sfx/sfx_2a_crimson_vortex.wav", clipVol: 0.65 });
+      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty + 0.25, sheetKey: "vfx_reaver_crimson_vortex", sizePx: vortexW, duration: 3.0, anchorX: 0.5, anchorY: 0.88, loops: 4, filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(1.08) contrast(1.25) drop-shadow(0 0 8px rgba(239,68,68,0.85))" });
       broadcastPvpAction({ kind: "ring", x: tx, y: ty, radPx: rad * TILE_SIZE, color: "#ef4444", dur: 0.4 });
     }
     return;
@@ -2244,8 +2267,9 @@ export function castSpell(spellId) {
     spawnRing(tx, ty, 2.2 * TILE_SIZE, "#e11d48", 0.38);
     spawnBurst(tx, ty, "#ef4444", 14, 1.15);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: chainMidX, y: chainMidY, sheetKey: "vfx_reaver_chain_lash", sizePx: chainDistPx, duration: 0.36, angle });
-      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty, sheetKey: "vfx_reaver_chain_bind", sizePx: 2.2 * TILE_SIZE * 1.35, duration: 0.65 });
+      broadcastPvpAction({ kind: "vfx_anim", x: chainMidX, y: chainMidY, sheetKey: "vfx_reaver_chain_lash", sizePx: chainDistPx, duration: 0.36, angle, alpha: 0.95, clip: "assets/generated/reaver-sfx/sfx_2b_sanguine_chains.wav", clipVol: 0.65 });
+      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty, sheetKey: "vfx_reaver_chain_bind", sizePx: 2.2 * TILE_SIZE * 1.35, duration: 0.65, alpha: 0.94 });
+      broadcastPvpAction({ kind: "vfx_anim", x: tx, y: ty, sheetKey: "vfx_reaver_sanguine_chains", sizePx: 2.4 * TILE_SIZE * 1.5, duration: 0.55, alpha: 0.85 });
       broadcastPvpAction({ kind: "ring", x: tx, y: ty, radPx: 2.2 * TILE_SIZE, color: "#e11d48", dur: 0.38, floatText: "CHAINED!", floatColor: "#fb7185" });
     }
     for (const e of [...s.level.enemies]) {
@@ -2281,7 +2305,7 @@ export function castSpell(spellId) {
     spawnBurst(p.x, p.y, "#ef4444", 12, 1.0);
     addFloat(p.x, p.y - 0.5, `BLOOD PACT +${atkBonus} ATK!`, "#fb7185");
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#fb7185", dur: 0.35 });
+      broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 44, color: "#fb7185", dur: 0.35, clip: "assets/generated/reaver-sfx/sfx_3a_pact_of_the_chalice.wav", clipVol: 0.65 });
     }
     runtime.uiDirty = true;
     return;
@@ -2302,7 +2326,7 @@ export function castSpell(spellId) {
     spawnRing(p.x, p.y, 42, "#be123c", 0.35);
     addFloat(p.x, p.y - 0.5, `SHROUD +${defBonus} DEF!`, "#fb7185");
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_hematic_shroud", sizePx: 92, duration: 1.2 });
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_hematic_shroud", sizePx: 92, duration: 1.2, retribution: true, clip: "assets/generated/reaver-sfx/sfx_3b_hematic_shroud.wav", clipVol: 0.65 });
       broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: 42, color: "#be123c", dur: 0.35 });
     }
     runtime.uiDirty = true;
@@ -2328,7 +2352,7 @@ export function castSpell(spellId) {
     spawnRing(p.x, p.y, rad * TILE_SIZE, "#f43f5e", 0.35);
     addFloat(p.x, p.y - 0.6, "CRIMSON ECLIPSE!", "#fb7185");
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "ult_charge", x: p.x, y: p.y, radius: rad, duration: chargeDur, isEclipse: true });
+      broadcastPvpAction({ kind: "ult_charge", x: p.x, y: p.y, radius: rad, duration: chargeDur, isEclipse: true, clip: "assets/generated/reaver-sfx/sfx_ult_a_crimson_eclipse.wav", clipVol: 0.72 });
     }
     runtime.uiDirty = true;
     return;
@@ -2346,8 +2370,8 @@ export function castSpell(spellId) {
     spawnVfxAnim(p.x, p.y - 0.35, "vfx_doom_mark", 62, 0.95, { followTarget: p, offsetY: -22, alpha: 0.95 });
     spawnRing(p.x, p.y, rad * TILE_SIZE, "#f43f5e", 0.4);
     if (s.isPvp) {
-      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_slash_2", sizePx: rad * TILE_SIZE * 1.65, duration: 0.75, loops: 2 });
-      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y - 0.35, sheetKey: "vfx_doom_mark", sizePx: 62, duration: 0.95 });
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_slash_2", sizePx: rad * TILE_SIZE * 1.65, duration: 0.75, loops: 2, alpha: 0.92, filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.98) contrast(1.25)", clip: "assets/generated/reaver-sfx/sfx_ult_b_feast_of_the_warlock.wav", clipVol: 0.72 });
+      broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y - 0.35, sheetKey: "vfx_doom_mark", sizePx: 62, duration: 0.95, offsetY: -22, alpha: 0.95, followOpp: true });
       broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: rad * TILE_SIZE, color: "#f43f5e", dur: 0.4 });
     }
     addLog(`${spell.name}: Unleashed a crimson blood-wraith swarm!`, "story");

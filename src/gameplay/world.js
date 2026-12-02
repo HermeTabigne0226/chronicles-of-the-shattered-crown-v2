@@ -1,9 +1,10 @@
 import { sfx } from "../core/audio.js";
+import { markTutorialAction, renderTutorialCard, tutorialHooks } from "../core/tutorial.js";
 import { combatHooks, damageEnemy, getAimAngle, healPlayer, hurtPlayer, performMeleeAttack, stunPlayer, unlockCodex } from "./combat.js";
-import { createScaledScroll, DEFAULT_LOADOUT, ELITE_AFFIXES, HERO_CLASSES, ITEMS, NPC_ENCOUNTERS, RELICS, SCROLL_IDS, SHRINE_ENCOUNTERS, SPELLS, rollEquipmentByFloor } from "../data/data.js";
+import { ACTS, createScaledScroll, DEFAULT_LOADOUT, ELITE_AFFIXES, getItemPrice, HERO_CLASSES, ITEMS, NPC_ENCOUNTERS, RELICS, SCROLL_IDS, SHRINE_ENCOUNTERS, SPELLS, rollEquipmentByFloor } from "../data/data.js";
 import { MAP_H, MAP_W, TILE, computeFOV, createScaledEnemy, generateFloor } from "./dungeon.js";
 import { checkBossSpotted, revealBossRoom, startBossMatch, updateBossPhase2Transition, updateEnemiesAndBosses } from "./enemyAI.js";
-import { broadcastPvpAction, notifyLocalPvpTimeout, syncPvpIntroTimer, updatePvpFrame } from "../pvp/pvp.js";
+import { applyIncomingPvpHit, broadcastPvpAction, notifyLocalPvpTimeout, spawnStormFieldPulseVfx, syncPvpIntroTimer, updatePvpFrame } from "../pvp/pvp.js";
 import {
   addFloat,
   addLog,
@@ -17,6 +18,7 @@ import {
   giveOrDropItem,
   grantRandomRelic,
   isBlockedAt,
+  isItemAllowedForClass,
   isMobileLayout,
   isTouchOnlyDevice,
   distPointToSegment,
@@ -71,7 +73,186 @@ export function isBossRoomUnlocked(lvl) {
   return Boolean(door && !door.locked);
 }
 
-export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, heroClass = "gilded", skipSave = false) {
+function pickTutorialClassWeapon(heroClass = "gilded") {
+  const pool = Object.values(ITEMS).filter(
+    (it) => it && it.slot === "weapon" && isItemAllowedForClass(it, heroClass) && (it.rarity === "rare" || it.rarity === "uncommon")
+  );
+  if (pool.length > 0) return { ...pool[0] };
+  const fallback = Object.values(ITEMS).find((it) => it && it.slot === "weapon" && isItemAllowedForClass(it, heroClass));
+  return { ...(fallback || ITEMS.iron_sword) };
+}
+
+/** Build a clean square training room tailored to a single tutorial step. */
+function buildTutorialArenaLevel(stepId, difficultyId = "normal") {
+  const rx = Math.floor((MAP_W - 11) / 2);
+  const ry = Math.floor((MAP_H - 11) / 2);
+  const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.WALL));
+  const explored = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+  const visible = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(false));
+
+  for (let y = ry; y < ry + 11; y++) {
+    for (let x = rx; x < rx + 11; x++) {
+      grid[y][x] = TILE.FLOOR;
+      explored[y][x] = true;
+      visible[y][x] = true;
+    }
+  }
+
+  const props = [
+    { kind: "torch", x: rx, y: ry, solid: false },
+    { kind: "torch", x: rx + 10, y: ry, solid: false },
+    { kind: "torch", x: rx, y: ry + 10, solid: false },
+    { kind: "torch", x: rx + 10, y: ry + 10, solid: false },
+  ];
+  const enemies = [];
+  const groundItems = [];
+  const shops = [];
+
+  if (stepId === "combat") {
+    const slime = createScaledEnemy("slime", 1, difficultyId);
+    slime.name = "Training Slime";
+    slime.x = rx + 7.5;
+    slime.y = ry + 5.5;
+    slime.hp = 18;
+    slime.maxHp = 18;
+    slime.atk = 1;
+    slime.homeX = slime.x;
+    slime.homeY = slime.y;
+    enemies.push(slime);
+  } else if (stepId === "loot") {
+    const clsId = runtime.state?.player?.heroClass || "gilded";
+    const drop = pickTutorialClassWeapon(clsId);
+    groundItems.push({
+      uid: `tut_gi_${Date.now()}`,
+      item: { ...drop, qty: 1 },
+      x: rx + 6.5,
+      y: ry + 5.5,
+      requireLeave: false,
+      fullMsgCd: 0,
+      bobPhase: 0,
+    });
+  } else if (stepId === "forge") {
+    props.push({ kind: "anvil", x: rx + 7, y: ry + 5, solid: false, used: false });
+  } else if (stepId === "shop") {
+    const clsId = runtime.state?.player?.heroClass || "gilded";
+    const shopEquip = rollEquipmentByFloor(1, "uncommon", clsId) || { ...ITEMS.iron_sword };
+    shops.push({
+      id: "tutorial_shop",
+      x: rx + 7,
+      y: ry + 5,
+      name: "Training Merchant",
+      stock: [
+        { item: { ...ITEMS.health_potion }, price: getItemPrice(ITEMS.health_potion), maxBuys: 5, buys: 0, sold: false },
+        { item: { ...ITEMS.mana_potion }, price: getItemPrice(ITEMS.mana_potion), maxBuys: 5, buys: 0, sold: false },
+        { item: { ...shopEquip }, price: getItemPrice(shopEquip), maxBuys: 1, buys: 0, sold: false },
+      ],
+    });
+  }
+
+  return {
+    floor: 1,
+    act: ACTS[0],
+    isBossFloor: false,
+    grid,
+    explored,
+    visible,
+    rooms: [{ x: rx, y: ry, w: 11, h: 11 }],
+    playerStart: { x: rx + 3, y: ry + 5 },
+    stairsPos: null,
+    props,
+    enemies,
+    npcs: [],
+    shops,
+    groundItems,
+    goldDrops: [],
+    traps: [],
+  };
+}
+
+/** Swap the active tutorial arena to the specified step inside the square room. */
+export function setupTutorialStage(stepId) {
+  const s = runtime.state;
+  if (!s || s.isPvp) return;
+  s.isTutorial = true;
+  const p = s.player;
+  const lvl = buildTutorialArenaLevel(stepId, s.difficulty || "normal");
+  s.level = lvl;
+  p.x = lvl.playerStart.x + 0.5;
+  p.y = lvl.playerStart.y + 0.5;
+  p.vx = 0;
+  p.vy = 0;
+  p.kbX = 0;
+  p.kbY = 0;
+  s.projectiles = [];
+  s.slashes = [];
+  s.rings = [];
+  s.groundDecals = [];
+  s.vfxAnims = [];
+  s.beams = [];
+  s.arrowStorms = [];
+  s.gravityWells = [];
+  s.frostZones = [];
+  s.fallingArrows = [];
+  s.enemyHazards = [];
+  s.afterimages = [];
+
+  if (stepId === "skills") {
+    p.cooldowns = {};
+    for (const spId of Object.keys(p.skillRanks || {})) {
+      p.skillRanks[spId] = 0;
+    }
+    p.skillPoints = Math.max(1, p.skillPoints || 0);
+    const stats = getPlayerStats(p);
+    p.mp = stats.maxMp;
+    p.hp = stats.maxHp;
+  } else if (stepId === "equip") {
+    if (!p.inventory.some((it) => it && it.slot === "weapon" && isItemAllowedForClass(it, p.heroClass))) {
+      p.inventory.push({ ...pickTutorialClassWeapon(p.heroClass), qty: 1 });
+    }
+  } else if (stepId === "shortcut") {
+    if (!p.inventory.some((it) => it && it.type === "consumable")) {
+      p.inventory.push({ ...ITEMS.small_health_potion, qty: 1 });
+    }
+  } else if (stepId === "forge" || stepId === "shop") {
+    if (typeof document !== "undefined") {
+      document.getElementById("panel-bag")?.classList.remove("mobile-open");
+    }
+    p.gold = Math.max(p.gold || 0, 120);
+  }
+
+  updateFOVIfNeeded(true);
+  if (worldHooks.buildSpellButtons) worldHooks.buildSpellButtons();
+  if (worldHooks.updateUI) worldHooks.updateUI();
+}
+
+tutorialHooks.setupTutorialStage = setupTutorialStage;
+tutorialHooks.exitTutorialToRealRun = () => {
+  const params = runtime.pendingRealRunParams || {};
+  runtime.pendingRealRunParams = null;
+  createNewRun(
+    params.heroName || runtime.meta?.heroName || "Sir Aldric",
+    params.difficultyId || runtime.meta?.difficulty || "normal",
+    params.loadout || DEFAULT_LOADOUT,
+    params.heroClass || runtime.meta?.lastHeroClass || "gilded",
+    false,
+    { skipTutorial: true }
+  );
+};
+tutorialHooks.replayTutorialStage = () => {
+  const s = runtime.state;
+  if (!s || s.isPvp) return;
+  const p = s.player;
+  runtime.pendingRealRunParams = {
+    heroName: p?.name || runtime.meta?.heroName || "Sir Aldric",
+    difficultyId: s.difficulty || "normal",
+    loadout: p?.loadout ? [...p.loadout] : [...DEFAULT_LOADOUT],
+    heroClass: p?.heroClass || "gilded",
+  };
+  runtime.tutorialStep = 0;
+  setupTutorialStage("combat");
+};
+
+export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, heroClass = "gilded", skipSave = false, options = {}) {
   clearSavedRun();
   const normalizedClass = heroClass === "soldier" ? "ranger" : heroClass === "paladin" ? "gilded" : heroClass;
   const cls = HERO_CLASSES[normalizedClass] || HERO_CLASSES.gilded;
@@ -85,8 +266,14 @@ export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, 
   const sfRelic = runtime.meta.soulForge?.relic_pouch || 0;
   const sfScholar = runtime.meta.soulForge?.scholar_tome || 0;
 
-  const level = generateFloor(1, difficultyId);
-  repairSavedFloorIfDisconnected(level, { x: level.playerStart.x + 0.5, y: level.playerStart.y + 0.5 });
+  const useTutorialMode = !skipSave && !options.skipTutorial && !runtime.meta?.tutorialCompleted;
+  const level = useTutorialMode ? buildTutorialArenaLevel("combat", difficultyId) : generateFloor(1, difficultyId);
+  if (!useTutorialMode) {
+    repairSavedFloorIfDisconnected(level, { x: level.playerStart.x + 0.5, y: level.playerStart.y + 0.5 });
+  } else {
+    runtime.tutorialStep = 0;
+    runtime.pendingRealRunParams = { heroName, difficultyId, loadout, heroClass: cls.id };
+  }
   const maxHp = 42 + vit * 8 + cls.bonusHp;
   const maxMp = Math.max(10, 20 + arc * 6 + cls.bonusMp);
 
@@ -173,6 +360,7 @@ export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, 
     floor: 1,
     difficulty: difficultyId,
     isEndless: false,
+    isTutorial: useTutorialMode,
     level,
     elapsed: 0,
     kills: 0,
@@ -194,6 +382,9 @@ export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, 
     forgeCooldown: 0,
     shrineCooldown: 0,
     stairsCooldown: 0,
+    floorEntryTimer: 0.85,
+    floorEntryMax: 0.85,
+    _floorEntryLanded: false,
     invFullMsgCd: 0,
     lastFovTile: { x: -1, y: -1 },
     seenBosses: new Set(),
@@ -218,15 +409,30 @@ export function createNewRun(heroName, difficultyId, loadout = DEFAULT_LOADOUT, 
   };
 
   updateFOVIfNeeded(true);
+  runtime.state.player.z = 34;
+  runtime.state.rings.push({ x: runtime.state.player.x, y: runtime.state.player.y, r: 0.2, maxR: 1.35, life: 0.45, maxLife: 0.45, color: "rgba(250, 204, 21, 0.55)" });
   clearLog();
-  addLog(`${heroName} (${cls.name}) descends into the Goblin Catacombs!`, "story");
-  if (player.relics.length > 0) {
+  addLog(
+    useTutorialMode
+      ? `${heroName} (${cls.name}) enters the Oakhaven Training Yard!`
+      : `${heroName} (${cls.name}) descends into the Goblin Catacombs!`,
+    "story"
+  );
+  if (!useTutorialMode && player.relics.length > 0) {
     addLog(`Reliquary Pouch granted [${RELICS[player.relics[0]].name}]!`, "loot");
   }
-  showFloorBanner(`Floor 1 — ${runtime.state.level.act.name}`);
+  showFloorBanner(useTutorialMode ? "Training Yard — Tutorial" : `Floor 1 — ${runtime.state.level.act.name}`);
   if (worldHooks.buildSpellButtons) worldHooks.buildSpellButtons();
   if (worldHooks.updateUI) worldHooks.updateUI();
-  if (!skipSave) saveRun();
+  renderTutorialCard();
+  if (!skipSave) {
+    if (runtime.meta) {
+      runtime.meta.lastHeroClass = cls.id;
+      runtime.meta.lastLoadout = [...player.loadout];
+      saveMeta();
+    }
+    saveRun();
+  }
 }
 
 export function repairSavedFloorIfDisconnected(lvl, player) {
@@ -450,6 +656,9 @@ export function restoreRun(saved) {
     forgeCooldown: 0,
     shrineCooldown: 0,
     stairsCooldown: 0,
+    floorEntryTimer: 0.85,
+    floorEntryMax: 0.85,
+    _floorEntryLanded: false,
     invFullMsgCd: 0,
     lastFovTile: { x: -1, y: -1 },
     seenBosses: new Set(saved.seenBosses || []),
@@ -474,6 +683,8 @@ export function restoreRun(saved) {
   };
 
   updateFOVIfNeeded(true);
+  runtime.state.player.z = 34;
+  runtime.state.rings.push({ x: runtime.state.player.x, y: runtime.state.player.y, r: 0.2, maxR: 1.35, life: 0.45, maxLife: 0.45, color: "rgba(250, 204, 21, 0.55)" });
   clearLog();
   addLog(`Welcome back, ${runtime.state.player.name || "Sir Aldric"}! Resumed Floor ${runtime.state.floor}.`, "story");
   if (repairedCorridor) {
@@ -483,6 +694,7 @@ export function restoreRun(saved) {
   showFloorBanner(`Resumed Floor ${runtime.state.floor} — ${runtime.state.level.act.name}`);
   if (worldHooks.buildSpellButtons) worldHooks.buildSpellButtons();
   if (worldHooks.updateUI) worldHooks.updateUI();
+  renderTutorialCard();
 }
 
 export function descendFloor() {
@@ -513,7 +725,10 @@ export function descendFloor() {
   s.player.x = s.level.playerStart.x + 0.5;
   s.player.y = s.level.playerStart.y + 0.5;
   repairSavedFloorIfDisconnected(s.level, s.player);
-  s.player.z = 0;
+  s.player.z = 34;
+  s.floorEntryTimer = 0.85;
+  s.floorEntryMax = 0.85;
+  s._floorEntryLanded = false;
   s.player.leap = null;
   s.player.valiantCharge = null;
   s.player.radiantCharge = null;
@@ -534,9 +749,12 @@ export function descendFloor() {
   s.fallingArrows = [];
   s.enemyHazards = [];
   s.afterimages = [];
+  s.rings.push({ x: s.player.x, y: s.player.y, r: 0.2, maxR: 1.35, life: 0.45, maxLife: 0.45, color: "rgba(250, 204, 21, 0.55)" });
   const stats = getPlayerStats();
   s.player.mp = Math.min(stats.maxMp, s.player.mp + 4);
   updateFOVIfNeeded(true);
+  runtime.state.player.z = 34;
+  runtime.state.rings.push({ x: runtime.state.player.x, y: runtime.state.player.y, r: 0.2, maxR: 1.35, life: 0.45, maxLife: 0.45, color: "rgba(250, 204, 21, 0.55)" });
   sfx.stairs();
   showFloorBanner(`Floor ${s.floor} — ${s.level.act.name}`);
   addLog(`Descended to Floor ${s.floor} (${s.level.act.name}).`, "story");
@@ -556,10 +774,58 @@ export function enterEndlessMode() {
   descendFloor();
 }
 
+/** Attempt to move a single groundItem entry into the player's inventory. */
+function tryPickupGroundItem(gItem, silentFull = false) {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s || !p || !gItem?.item) return false;
+  const qty = gItem.item.qty || 1;
+  const maxInv = p.maxInventory || 20;
+  const existing = gItem.item.type === "consumable" ? p.inventory.find((i) => i.id === gItem.item.id) : null;
+  const rColor = gItem.item.type === "consumable" ? "#86efac" : getRarityInfo(gItem.item).color;
+
+  if (existing) {
+    existing.qty += qty;
+  } else if (p.inventory.length < maxInv) {
+    p.inventory.push({ ...gItem.item, qty });
+  } else {
+    if (!silentFull && (gItem.fullMsgCd || 0) <= 0 && (s.invFullMsgCd || 0) <= 0) {
+      gItem.fullMsgCd = 1.8;
+      s.invFullMsgCd = 1.2;
+      addFloat(p.x, p.y - 0.45, "Inventory is full!", "#f87171");
+    }
+    return false;
+  }
+
+  sfx.loot();
+  addFloat(gItem.x, gItem.y - 0.3, qty > 1 ? `+${gItem.item.name} x${qty}` : `+${gItem.item.name}`, rColor);
+  spawnBurst(gItem.x, gItem.y, rColor, 10);
+  markTutorialAction("loot");
+  return true;
+}
+
 export function triggerNearbyInteract() {
   const s = runtime.state;
   const ni = runtime.nearbyInteractable;
   if (!s || s.runEnded || !ni || !ni.target) return false;
+  if (ni.kind === "stairs") {
+    const stairsRevealed = s.level?.grid?.[ni.target.y]?.[ni.target.x] === TILE.STAIRS;
+    const enemiesRemaining = (s.level?.enemies || []).some((e) => !e.isClone && e.hp > 0);
+    if (!stairsRevealed || enemiesRemaining) return false;
+    descendFloor();
+    return true;
+  }
+  if (ni.kind === "groundItem") {
+    s.stairsCooldown = Math.max(s.stairsCooldown || 0, 0.85);
+    const idx = Array.isArray(s.level?.groundItems) ? s.level.groundItems.indexOf(ni.target) : -1;
+    if (idx >= 0 && tryPickupGroundItem(ni.target, false)) {
+      s.level.groundItems.splice(idx, 1);
+      runtime.uiDirty = true;
+      saveRun();
+      return true;
+    }
+    return false;
+  }
   if (ni.kind === "shop" && worldHooks.openShopDialog) {
     worldHooks.openShopDialog(ni.target);
     return true;
@@ -605,6 +871,9 @@ export function interactProp(prop) {
     if (giveOrDropItem(drop, prop.x + 0.5, prop.y + 0.5)) {
       addFloat(prop.x + 0.5, prop.y + 0.5, `+${drop.name}`, rInfo.color);
       addLog(`Opened chest: found ${gold} Gold and [${rInfo.label}] ${drop.name}!`, "loot");
+    } else if (drop.type !== "consumable" && runtime.meta?.settings?.autoPickupEquipment !== true) {
+      addFloat(prop.x + 0.5, prop.y + 0.5, `+${gold}g · ${drop.name}`, rInfo.color);
+      addLog(`Opened chest: found ${gold} Gold and [${rInfo.label}] ${drop.name} (tap Interact to pick up).`, "loot");
     } else {
       addFloat(prop.x + 0.5, prop.y + 0.5, "Inventory is full!", "#f87171");
       addLog(`Opened chest: found ${gold} Gold and [${rInfo.label}] ${drop.name}, left on ground.`, "info");
@@ -776,6 +1045,23 @@ export function updateSimulation(dt) {
   s.forgeCooldown = Math.max(0, (s.forgeCooldown || 0) - dt);
   s.shrineCooldown = Math.max(0, (s.shrineCooldown || 0) - dt);
   s.stairsCooldown = Math.max(0, (s.stairsCooldown || 0) - dt);
+  if ((s.floorEntryTimer || 0) > 0) {
+    s.floorEntryTimer = Math.max(0, s.floorEntryTimer - dt);
+    const maxT = s.floorEntryMax || 0.85;
+    const dropDur = 0.36;
+    const tDrop = Math.max(0, (s.floorEntryTimer - (maxT - dropDur)) / dropDur);
+    if (s.player && !s.player.leap) {
+      s.player.z = 34 * tDrop * tDrop;
+    }
+    if (tDrop <= 0 && !s._floorEntryLanded) {
+      s._floorEntryLanded = true;
+      if (s.player) {
+        s.player.z = 0;
+        s.rings.push({ x: s.player.x, y: s.player.y, r: 0.15, maxR: 1.15, life: 0.34, maxLife: 0.34, color: "rgba(250, 204, 21, 0.72)" });
+      }
+      s.shake = Math.max(s.shake || 0, 2.2);
+    }
+  }
   s.doorMsgCd = Math.max(0, (s.doorMsgCd || 0) - dt);
   if (!s.isPvp && !s.bossFightStarted && s.level && s.player) {
     s._softlockCheckCd = (s._softlockCheckCd || 0) - dt;
@@ -819,8 +1105,10 @@ export function updateSimulation(dt) {
         introBoss.falling = false;
         s.shake = Math.max(s.shake || 0, 14);
         const accent = introBoss.bossAccent || introBoss.color || "#c084fc";
-        sfx.heavyImpact();
-        sfx.ultSlam();
+        sfx.playAt(introBoss.x, s.player?.x ?? introBoss.x, () => {
+          sfx.heavyImpact();
+          sfx.ultSlam();
+        });
         spawnRing(introBoss.x, introBoss.y, 84, accent, 0.52, { lineWidth: 2.6 });
         spawnRing(introBoss.x, introBoss.y, 118, "#ffffff", 0.62, { delay: 0.05, lineWidth: 1.8 });
         spawnBurst(introBoss.x, introBoss.y, accent, 20, 1.4);
@@ -1199,15 +1487,20 @@ export function updateSimulation(dt) {
         }
       }
     }
-    if (Math.random() < 0.55) {
+    if (Math.random() < 0.65) {
       const ang = Math.random() * Math.PI * 2;
-      const rad = 10 + Math.random() * 24;
-      spawnTrail(
-        p.x * TILE_SIZE + Math.cos(ang) * rad,
-        p.y * TILE_SIZE + Math.sin(ang) * rad - 10,
-        isEclipse ? (Math.random() < 0.5 ? "#f43f5e" : "#be123c") : (Math.random() < 0.5 ? "#fde047" : "#f59e0b"),
-        { vx: -Math.cos(ang) * 18, vy: -24 - Math.random() * 18, size: 3, life: 0.28 }
-      );
+      const rad = isEclipse ? (10 + Math.random() * 24) : (chargeRad * TILE_SIZE * (0.55 + Math.random() * 0.45));
+      const sx = p.x * TILE_SIZE + Math.cos(ang) * rad;
+      const sy = p.y * TILE_SIZE + Math.sin(ang) * rad - (isEclipse ? 10 : 4);
+      const col = isEclipse
+        ? (Math.random() < 0.5 ? "#f43f5e" : "#be123c")
+        : (Math.random() < 0.5 ? "#fde047" : "#fffbeb");
+      spawnTrail(sx, sy, col, {
+        vx: -Math.cos(ang) * (isEclipse ? 18 : 62),
+        vy: isEclipse ? (-24 - Math.random() * 18) : (-Math.sin(ang) * 62 - 14),
+        size: isEclipse ? 3 : 3.2,
+        life: isEclipse ? 0.28 : 0.34,
+      });
     }
     if (p.ultCharge.timer <= 0) {
       const { rankIdx, spell } = p.ultCharge;
@@ -1229,7 +1522,7 @@ export function updateSimulation(dt) {
         spawnVfxAnim(p.x, p.y, "vfx_bat_swarm", radPx * 1.75, 0.65, { anchorX: 0.5, anchorY: 0.82, alpha: 0.95 });
         spawnBurst(p.x, p.y, "#f43f5e", 24, 1.35);
         if (s.isPvp) {
-          broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_bat_swarm", sizePx: radPx * 1.75, duration: 0.65, anchorX: 0.5, anchorY: 0.82 });
+          broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_bat_swarm", sizePx: radPx * 1.75, duration: 0.65, anchorX: 0.5, anchorY: 0.82, alpha: 0.95, sfx: "ultSlam" });
           broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx, color: "#f43f5e", dur: 0.45 });
         }
         let totalDmgDealt = 0;
@@ -1257,21 +1550,31 @@ export function updateSimulation(dt) {
       } else {
       s.shake = 14;
       s.hitstop = Math.max(s.hitstop, 0.055);
-      sfx.ultSlam();
-      if (typeof window !== "undefined" && window.__phaserFx) {
-        window.__phaserFx.cameraZoomPulse?.(1.08, 170, 440);
-        window.__phaserFx.pulseBloom?.(1.3, 480);
-      }
+      sfx.divineSlam();
       const radius = spell.radii[rankIdx];
       const dmg = Math.round(stats.atk * spell.mults[rankIdx]) + spell.flats[rankIdx];
       const stunDur = spell.stuns[rankIdx];
       const radPx = radius * TILE_SIZE;
-      spawnRing(p.x, p.y, radPx * 0.95, "#ffffff", 0.34, { delay: 0, lineWidth: 2.2 });
+      if (typeof window !== "undefined" && window.__phaserFx) {
+        window.__phaserFx.cameraZoomPulse?.(1.07, 150, 420);
+        window.__phaserFx.pulseBloom?.(1.16, 360);
+        window.__phaserFx.flash?.(0xfacc15, 90, 0.12);
+        window.__phaserFx.ring?.(p.x * TILE_SIZE, p.y * TILE_SIZE, radPx, "#facc15", 0.45, 0);
+        window.__phaserFx.burst?.(p.x * TILE_SIZE, p.y * TILE_SIZE, "#fde047", 20, 1.15);
+      }
+      spawnGroundDecal(p.x, p.y, "scorch", radPx * 0.85, 2.4);
+      spawnRing(p.x, p.y, radPx * 0.95, "#ffffff", 0.34, { delay: 0, lineWidth: 2.0 });
       spawnRing(p.x, p.y, radPx * 1.12, "#fde047", 0.44, { delay: 0.08, lineWidth: 1.8 });
-      spawnVfxAnim(p.x, p.y, "vfx_divine_beam", radPx * 1.45, 0.72, { anchorX: 0.5, anchorY: 0.92 });
-      spawnVfxAnim(p.x, p.y, "vfx_holy_nova", radPx * 1.75, 0.62, { alpha: 0.9 });
-      spawnVfxAnim(p.x, p.y, "vfx_shockwave_ring", radPx * 2.0, 0.48, { alpha: 0.75 });
-      spawnBurst(p.x, p.y, "#fde047", 18, 1.35);
+      spawnVfxAnim(p.x, p.y, "vfx_ground_slam_shockwave", radPx * 2.05, 0.56, { alpha: 0.88 });
+      spawnVfxAnim(p.x, p.y, "vfx_holy_ground_impact", radPx * 1.85, 0.62, { alpha: 0.9 });
+      spawnVfxAnim(p.x, p.y, "vfx_divine_beam", radPx * 1.35, 0.68, { anchorX: 0.5, anchorY: 0.92, alpha: 0.85 });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const ix = p.x + Math.cos(a) * radius * 0.62;
+        const iy = p.y + Math.sin(a) * radius * 0.62;
+        spawnVfxAnim(ix, iy, "vfx_holy_impact", 64, 0.48, { alpha: 0.85 });
+      }
+      spawnBurst(p.x, p.y, "#fde047", 14, 1.25);
       if (s.isPvp) broadcastPvpAction({ kind: "ult_slam", x: p.x, y: p.y, radius });
 
       for (const e of [...s.level.enemies]) {
@@ -1763,13 +2066,6 @@ export function updateSimulation(dt) {
     }
   }
 
-  const ptx = Math.floor(p.x);
-  const pty = Math.floor(p.y);
-  if (s.level.grid[pty]?.[ptx] === TILE.STAIRS && (s.stairsCooldown || 0) <= 0 && worldHooks.openStairsDialog) {
-    worldHooks.openStairsDialog();
-    return;
-  }
-
   if (s.bossKeyDrop && Math.hypot(s.bossKeyDrop.x - p.x, s.bossKeyDrop.y - p.y) < 0.9) {
     s.hasBossKey = true;
     s.bossKeyDrop = null;
@@ -1784,6 +2080,8 @@ export function updateSimulation(dt) {
   if (Array.isArray(s.level.groundItems) && s.level.groundItems.length > 0) {
     const remaining = [];
     let pickedAny = false;
+    const autoPotions = runtime.meta?.settings?.autoPickupConsumables !== false;
+    const autoEquip = runtime.meta?.settings?.autoPickupEquipment === true;
     for (const gItem of s.level.groundItems) {
       gItem.fullMsgCd = Math.max(0, (gItem.fullMsgCd || 0) - dt);
       let dist = Math.hypot(gItem.x - p.x, gItem.y - p.y);
@@ -1792,40 +2090,18 @@ export function updateSimulation(dt) {
         remaining.push(gItem);
         continue;
       }
-      if (
-        runtime.meta?.settings?.autoPickupConsumables !== false &&
-        gItem.item?.type === "consumable" &&
-        dist < 2.6 &&
-        dist >= 0.65
-      ) {
+      const isConsumable = gItem.item?.type === "consumable";
+      const allowAutoPickup = isConsumable ? autoPotions : autoEquip;
+      const canFitItem = (isConsumable && p.inventory.some((i) => i.id === gItem.item.id)) || p.inventory.length < (p.maxInventory || 20);
+      if (allowAutoPickup && isConsumable && canFitItem && dist < 2.6 && dist >= 0.65) {
         const pull = Math.min(dist, 5.5 * dt);
         gItem.x += ((p.x - gItem.x) / dist) * pull;
         gItem.y += ((p.y - gItem.y) / dist) * pull;
         dist = Math.hypot(gItem.x - p.x, gItem.y - p.y);
       }
-      if (dist < 0.72) {
-        const qty = gItem.item.qty || 1;
-        const maxInv = p.maxInventory || 20;
-        const existing = gItem.item.type === "consumable" ? p.inventory.find((i) => i.id === gItem.item.id) : null;
-        if (existing) {
-          existing.qty += qty;
-          sfx.loot();
-          addFloat(gItem.x, gItem.y - 0.3, `+${gItem.item.name} x${qty}`, "#86efac");
-          spawnBurst(gItem.x, gItem.y, "#86efac", 10);
-          pickedAny = true;
-          continue;
-        } else if (p.inventory.length < maxInv) {
-          p.inventory.push({ ...gItem.item, qty });
-          sfx.loot();
-          addFloat(gItem.x, gItem.y - 0.3, qty > 1 ? `+${gItem.item.name} x${qty}` : `+${gItem.item.name}`, "#86efac");
-          spawnBurst(gItem.x, gItem.y, "#86efac", 10);
-          pickedAny = true;
-          continue;
-        } else if ((gItem.fullMsgCd || 0) <= 0 && (s.invFullMsgCd || 0) <= 0) {
-          gItem.fullMsgCd = 1.8;
-          s.invFullMsgCd = 1.2;
-          addFloat(p.x, p.y - 0.45, "Inventory is full!", "#f87171");
-        }
+      if (allowAutoPickup && dist < 0.72 && tryPickupGroundItem(gItem, false)) {
+        pickedAny = true;
+        continue;
       }
       remaining.push(gItem);
     }
@@ -1851,7 +2127,7 @@ export function updateSimulation(dt) {
 
   // Find closest manual interactable (Forge, Shrine, Well, Shop, NPC) without forcing popups on walk-by
   let bestInteract = null;
-  let bestDist = 1.25;
+  let bestDist = 3.5;
   const considerInteract = (dist, candidate) => {
     if (dist < bestDist) {
       bestDist = dist;
@@ -1877,6 +2153,7 @@ export function updateSimulation(dt) {
   for (const npc of s.level.npcs || []) {
     if (npc.talked) continue;
     const dist = Math.hypot(npc.x + 0.5 - p.x, npc.y + 0.5 - p.y);
+    if (dist >= 1.25) continue;
     const tpl = NPC_ENCOUNTERS[npc.id];
     considerInteract(dist, { kind: "npc", target: npc, x: npc.x + 0.5, y: npc.y + 0.5, label: `Talk to ${tpl?.speaker || "Traveler"}`, color: "#7dd3fc" });
   }
@@ -1884,7 +2161,37 @@ export function updateSimulation(dt) {
   if (!s.bossFightStarted && Array.isArray(s.level.shops)) {
     for (const shop of s.level.shops) {
       const dist = Math.hypot(shop.x + 0.5 - p.x, shop.y + 0.5 - p.y);
+      if (dist >= 1.25) continue;
       considerInteract(dist, { kind: "shop", target: shop, x: shop.x + 0.5, y: shop.y + 0.5, label: `Open ${shop.name || "Shop"}`, color: "#fde047" });
+    }
+  }
+  const hasGroundItemNearby = Array.isArray(s.level.groundItems) && s.level.groundItems.some((g) => Math.hypot(g.x - p.x, g.y - p.y) < 1.4);
+  const stairsRevealed = Boolean(s.level.stairsPos && s.level.grid?.[s.level.stairsPos.y]?.[s.level.stairsPos.x] === TILE.STAIRS);
+  const enemiesRemaining = (s.level.enemies || []).some((e) => !e.isClone && e.hp > 0);
+  if (!s.isPvp && stairsRevealed && !enemiesRemaining && (s.stairsCooldown || 0) <= 0 && !hasGroundItemNearby) {
+    const sx = s.level.stairsPos.x + 0.5;
+    const sy = s.level.stairsPos.y + 0.5;
+    const dist = Math.hypot(sx - p.x, sy - p.y);
+    if (dist < 1.25) {
+      // Deprioritize stairs so nearby ground items, shops, and props are always interacted with first
+      considerInteract(dist + 2.0, { kind: "stairs", target: s.level.stairsPos, x: sx, y: sy, label: `Descend to Floor ${s.floor + 1}`, color: "#fde047" });
+    }
+  }
+  if (Array.isArray(s.level.groundItems)) {
+    for (const gItem of s.level.groundItems) {
+      if (gItem.requireLeave) continue;
+      const dist = Math.hypot(gItem.x - p.x, gItem.y - p.y);
+      if (dist < 1.25) {
+        const rColor = gItem.item?.type === "consumable" ? "#86efac" : getRarityInfo(gItem.item).color;
+        considerInteract(dist, {
+          kind: "groundItem",
+          target: gItem,
+          x: gItem.x,
+          y: gItem.y,
+          label: `Pick Up ${gItem.item?.name || "Item"}`,
+          color: rColor,
+        });
+      }
     }
   }
   runtime.nearbyInteractable = bestInteract;
@@ -1915,6 +2222,7 @@ export function updateSimulation(dt) {
     pr.x += pr.vx * dt;
     pr.y += pr.vy * dt;
     pr.life -= dt;
+    if (pr.maxLife == null) pr.maxLife = pr.life + dt;
     if (pr.rehitCd > 0) pr.rehitCd = Math.max(0, pr.rehitCd - dt);
 
     if (Math.random() < 0.65) {
@@ -1938,7 +2246,9 @@ export function updateSimulation(dt) {
       s.frostZones.push({
         x: zx, y: zy, radius: rad, timer: dur, maxTimer: dur,
         chillDur: typeof pr.chill === "number" ? pr.chill : 2.5, freezeDur: pr.frostFreezeDur || 1.5,
-        shatterDmg: pr.frostShatterDmg || 3, isVisualOnly: Boolean(pr.isPvpVisual), dwell: new Map(), frozenIds: new Set(), particleCd: 0,
+        shatterDmg: pr.frostShatterDmg || 3, isVisualOnly: Boolean(pr.isPvpVisual),
+        isEnemy: Boolean(pr.isEnemy),
+        dwell: new Map(), frozenIds: new Set(), particleCd: 0,
       });
       if (s.isPvp && !pr.isPvpVisual) {
         broadcastPvpAction({ kind: "frost_zone", x: zx, y: zy, radius: rad, duration: dur });
@@ -1968,7 +2278,7 @@ export function updateSimulation(dt) {
       if (pr.isFrostLance) {
         const fx = blocked ? pr.x - pr.vx * dt * 0.6 : pr.x;
         const fy = blocked ? pr.y - pr.vy * dt * 0.6 : pr.y;
-        spawnFrostZone(fx, fy);
+        if (!pr.isPvpVisual) spawnFrostZone(fx, fy);
         spawnVfxAnim(fx, fy, "vfx_frost_explosion", 84, 0.42);
       }
       else if (pr.projKind === "fireball") spawnVfxAnim(pr.x, pr.y, "vfx_fireball_impact", 72, 0.36);
@@ -2006,9 +2316,19 @@ export function updateSimulation(dt) {
       if (!pr.isPvpVisual && Math.hypot(pr.x - p.x, pr.y - p.y) <= pr.radius + 0.3) {
         if (typeof pr.onPvpHit === "function") pr.onPvpHit(pr);
         else hurtPlayer(pr.dmg, pr.sourceName || "Void Orb", pr.vx * 0.4, pr.vy * 0.4);
+        if (pr.isFrostLance) {
+          spawnFrostZone(pr.x, pr.y);
+          spawnVfxAnim(pr.x, pr.y, "vfx_frost_explosion", 84, 0.42);
+        }
         s.projectiles.splice(i, 1);
       } else if (pr.isPvpVisual && Math.hypot(pr.x - p.x, pr.y - p.y) <= pr.radius + 0.3) {
         if (pr.isFrostLance) spawnVfxAnim(pr.x, pr.y, "vfx_frost_explosion", 84, 0.42);
+        else if (pr.projKind === "fireball") spawnVfxAnim(pr.x, pr.y, "vfx_fireball_impact", 72, 0.36);
+        else if (pr.projKind === "arcane_orb" || pr.projKind === "void_orb") spawnVfxAnim(pr.x, pr.y, "vfx_arcane_burst", 64, 0.3);
+        else if (pr.projKind === "lightning_bolt") spawnVfxAnim(pr.x, pr.y, "vfx_lightning_impact", 64, 0.34);
+        else if (pr.projKind === "thorn_shot") spawnVfxAnim(pr.x, pr.y, "vfx_thorn_impact", 60, 0.32);
+        else if (pr.projKind === "piercing_lance" || pr.projKind === "blood_wraith") spawnVfxAnim(pr.x, pr.y, "vfx_reaver_blood_vfx1", 58, 0.34, { alpha: 0.9 });
+        else if (pr.projKind === "blood_wave") spawnVfxAnim(pr.x, pr.y, "vfx_blood_splat", 72, 0.36, { flipX: pr.vx < 0, alpha: 0.95 });
         else spawnBurst(pr.x, pr.y, pr.color || "#ef4444", 6, 0.8);
         if ((pr.bouncesLeft || 0) > 0) {
           pr.bouncesLeft -= 1;
@@ -2037,7 +2357,8 @@ export function updateSimulation(dt) {
             pierce: Boolean(pr.pierce),
             canInterrupt: Boolean(pr.isSkill),
             sunderDur: pr.sunderDur || 0,
-            freezeDur: !pr.isFrostLance && pr.chill ? (typeof pr.chill === "number" ? pr.chill * 0.5 : 1.2) : 0,
+            chillDur: pr.chill ? (typeof pr.chill === "number" ? pr.chill : 2.0) : 0,
+            freezeDur: pr.freezeDur || 0,
           });
           if (pr.isSlashWave) spawnBurst(e.x, e.y, "#fb923c", 8, 1.0);
           if (pr.projKind === "fireball") {
@@ -2170,7 +2491,41 @@ export function updateSimulation(dt) {
           { vy: -20, size: 2.8, life: 0.38 }
         );
       }
-      if (!z.isVisualOnly) {
+      if (!z.isVisualOnly && z.isEnemy) {
+        if (!s.pvpRoundEnded && !s.runEnded && s.player && s.player.hp > 0) {
+          const inside = Math.hypot(p.x - z.x, p.y - z.y) <= z.radius + 0.25;
+          if (inside) {
+            p.slowTimer = Math.max(p.slowTimer || 0, Math.min(z.chillDur || 2.5, 1.2));
+            const dwell = (z.dwell.get("player") || 0) + dt;
+            z.dwell.set("player", dwell);
+            if (dwell > 1.1 && !z.frozenIds.has("player")) {
+              z.frozenIds.add("player");
+              const alreadyFrozen = (p.frozenTimer || 0) > 0;
+              if (s.isPvp) {
+                applyIncomingPvpHit({
+                  dmg: z.shatterDmg || 42,
+                  isCrit: false,
+                  source: "Frost Orb (Shatter)",
+                  freezeDur: z.freezeDur || 1.0,
+                  chillDur: z.chillDur || 2.5,
+                });
+              } else {
+                p.frozenTimer = alreadyFrozen
+                  ? Math.max(p.frozenTimer, z.freezeDur || 1.0) + 0.35
+                  : Math.max(p.frozenTimer || 0, z.freezeDur || 1.0);
+                p.frozenMaxTimer = Math.max(p.frozenMaxTimer || 0, p.frozenTimer);
+                hurtPlayer(z.shatterDmg || 12, "Frost Orb (Shatter)");
+              }
+              sfx.frozen();
+              spawnBurst(p.x, p.y, "#e0f2fe", 14, 1.15);
+              spawnRing(p.x, p.y, 28, "#7dd3fc", 0.3);
+              addFloat(p.x, p.y - 0.5, alreadyFrozen ? "DEEP FREEZE!" : "FROZEN!", "#bae6fd");
+            }
+          } else {
+            z.dwell.delete("player");
+          }
+        }
+      } else if (!z.isVisualOnly) {
         for (const e of [...s.level.enemies]) {
           const inside = Math.hypot(e.x - z.x, e.y - z.y) <= z.radius + (e.isBoss ? 0.35 : 0.25);
           if (inside) {
@@ -2275,39 +2630,91 @@ export function updateSimulation(dt) {
       bz.dotTimer = (bz.dotTimer ?? 0.7) - dt;
       const doDotTick = bz.dotTimer <= 0;
       if (doDotTick) bz.dotTimer += 0.7;
-      for (const e of [...s.level.enemies]) {
-        if (e.hp <= 0) continue;
-        if (Math.hypot(e.x - bz.x, e.y - bz.y) > bz.rad + 0.4) {
-          bz.exposure.delete(e.uid);
-          continue;
-        }
-        // Slow immediately while inside the blizzard
-        e.chilled = Math.max(e.chilled || 0, 0.45);
-        if (doDotTick && (bz.dotDmg || 0) > 0) {
-          spawnBurst(e.x, e.y, "#7dd3fc", 3, 0.55);
-          damageEnemy(e, bz.dotDmg, false, bz.name, 0, 0, { isSkill: true, isAoe: true, noOnHit: true });
-          if (e.hp <= 0) continue;
-        }
-        if (bz.done.has(e.uid)) continue;
-        const t = (bz.exposure.get(e.uid) || 0) + dt;
-        bz.exposure.set(e.uid, t);
-        if (t >= bz.freezeAfter) {
-          bz.done.add(e.uid);
-          const alreadyFrozen = (e.frozenTimer || 0) > 0;
-          e.chilled = Math.max(e.chilled || 0, bz.chillDur + bz.freezeDur);
-          e.frozenTimer = alreadyFrozen
-            ? Math.max(e.frozenTimer, bz.freezeDur) + 0.5
-            : Math.max(e.frozenTimer || 0, bz.freezeDur);
-          e.frozenMaxTimer = Math.max(e.frozenMaxTimer || 0, e.frozenTimer);
-          if (e.isPvpPlayer) {
-            damageEnemy(e, bz.dmg, false, bz.name, 0, 0, { isSkill: true, isAoe: true, freezeDur: bz.freezeDur, chillDur: bz.chillDur });
+      if (bz.isEnemy) {
+        if (!s.pvpRoundEnded && !s.runEnded && s.player && s.player.hp > 0) {
+          if (Math.hypot(p.x - bz.x, p.y - bz.y) > bz.rad + 0.4) {
+            bz.exposure.delete("player");
           } else {
-            if (!Array.isArray(e.iceShatters)) e.iceShatters = [];
-            e.iceShatters.push({ dmg: bz.dmg, name: bz.name, chillDur: bz.chillDur });
+            p.slowTimer = Math.max(p.slowTimer || 0, 0.45);
+            if (doDotTick && (bz.dotDmg || 0) > 0) {
+              spawnBurst(p.x, p.y, "#7dd3fc", 3, 0.55);
+              if (s.isPvp) {
+                applyIncomingPvpHit({ dmg: bz.dotDmg, isCrit: false, source: bz.name, chillDur: 0.45, noIFrames: true });
+              } else {
+                hurtPlayer(bz.dotDmg, bz.name);
+              }
+            }
+            if (p.hp > 0 && !bz.done.has("player")) {
+              const t = (bz.exposure.get("player") || 0) + dt;
+              bz.exposure.set("player", t);
+              if (t >= bz.freezeAfter) {
+                bz.done.add("player");
+                const alreadyFrozen = (p.frozenTimer || 0) > 0;
+                const totalFreeze = alreadyFrozen ? Math.max(p.frozenTimer, bz.freezeDur) + 0.5 : bz.freezeDur;
+                if (s.isPvp) {
+                  applyIncomingPvpHit({
+                    dmg: bz.dmg,
+                    isCrit: true,
+                    source: bz.name,
+                    freezeDur: totalFreeze,
+                    chillDur: bz.chillDur + bz.freezeDur,
+                    noIFrames: true,
+                  });
+                } else {
+                  p.frozenTimer = Math.max(p.frozenTimer || 0, totalFreeze);
+                  p.frozenMaxTimer = Math.max(p.frozenMaxTimer || 0, p.frozenTimer);
+                  p.slowTimer = Math.max(p.slowTimer || 0, bz.chillDur + bz.freezeDur);
+                  hurtPlayer(bz.dmg, bz.name);
+                }
+                sfx.frozen();
+                sfx.iceShatter?.();
+                spawnVfxAnim(p.x, p.y, "vfx_frost_explosion", 84, 0.45);
+                spawnBurst(p.x, p.y, "#bae6fd", 10, 0.95);
+                addFloat(p.x, p.y - 0.5, alreadyFrozen ? "DEEP FREEZE!" : "FROZEN!", "#38bdf8");
+              }
+            }
           }
-          sfx.frozen();
-          spawnBurst(e.x, e.y, "#bae6fd", 10, 0.95);
-          addFloat(e.x, e.y - 0.5, alreadyFrozen ? "DEEP FREEZE!" : "FROZEN!", "#38bdf8");
+        }
+      } else {
+        for (const e of [...s.level.enemies]) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - bz.x, e.y - bz.y) > bz.rad + 0.4) {
+            bz.exposure.delete(e.uid);
+            continue;
+          }
+          // Slow immediately while inside the blizzard
+          e.chilled = Math.max(e.chilled || 0, 0.45);
+          if (doDotTick && (bz.dotDmg || 0) > 0) {
+            spawnBurst(e.x, e.y, "#7dd3fc", 3, 0.55);
+            damageEnemy(e, bz.dotDmg, false, bz.name, 0, 0, { isSkill: true, isAoe: true, noOnHit: true });
+            if (e.hp <= 0) continue;
+          }
+          if (bz.done.has(e.uid)) continue;
+          const t = (bz.exposure.get(e.uid) || 0) + dt;
+          bz.exposure.set(e.uid, t);
+          if (t >= bz.freezeAfter) {
+            bz.done.add(e.uid);
+            const alreadyFrozen = (e.frozenTimer || 0) > 0;
+            e.chilled = Math.max(e.chilled || 0, bz.chillDur + bz.freezeDur);
+            e.frozenTimer = alreadyFrozen
+              ? Math.max(e.frozenTimer, bz.freezeDur) + 0.5
+              : Math.max(e.frozenTimer || 0, bz.freezeDur);
+            e.frozenMaxTimer = Math.max(e.frozenMaxTimer || 0, e.frozenTimer);
+            if (e.isPvpPlayer) {
+              damageEnemy(e, bz.dmg, false, bz.name, 0, 0, { isSkill: true, isAoe: true, freezeDur: bz.freezeDur, chillDur: bz.chillDur });
+            } else {
+              if (!Array.isArray(e.iceShatters)) e.iceShatters = [];
+              e.iceShatters.push({ dmg: bz.dmg, name: bz.name, chillDur: bz.chillDur });
+            }
+            sfx.frozen();
+            sfx.iceShatter?.();
+            spawnVfxAnim(e.x, e.y, "vfx_frost_explosion", 84, 0.45);
+            spawnBurst(e.x, e.y, "#bae6fd", 10, 0.95);
+            addFloat(e.x, e.y - 0.5, alreadyFrozen ? "DEEP FREEZE!" : "FROZEN!", "#38bdf8");
+            if (s.isPvp) {
+              broadcastPvpAction({ kind: "vfx_anim", x: e.x, y: e.y, sheetKey: "vfx_frost_explosion", sizePx: 84, duration: 0.45, sfx: "iceShatter" });
+            }
+          }
         }
       }
       if (bz.timer <= 0) s.blizzardZones.splice(zi, 1);
@@ -2326,24 +2733,8 @@ export function updateSimulation(dt) {
     sf.radius = baseR + (maxR - baseR) * progress;
     if (sf.tickTimer <= 0) {
       sf.tickTimer = sf.tickInterval;
-      sfx.zap?.() || sfx.slash();
-      spawnVfxAnim(p.x, p.y, "vfx_storm_field", sf.radius * TILE_SIZE * 1.9, 0.62, { followTarget: p, anchorX: 0.5, anchorY: 0.54 });
-      spawnRing(p.x, p.y, sf.radius * TILE_SIZE, "rgba(56, 189, 248, 0.72)", 0.35);
-      if (!s.electricMarks) s.electricMarks = [];
-      if (s.electricMarks.length >= 16) s.electricMarks.splice(0, s.electricMarks.length - 14);
-      for (let m = 0; m < 2; m++) {
-        const ang = Math.random() * Math.PI * 2;
-        const distOff = Math.random() * sf.radius * 0.65;
-        s.electricMarks.push({
-          x: p.x + Math.cos(ang) * distOff,
-          y: p.y + Math.sin(ang) * distOff,
-          radius: 0.35 + Math.random() * 0.35,
-          life: 2.4,
-          maxLife: 2.4,
-          seed: Math.random() * 100,
-        });
-      }
-      if (s.isPvp) broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_storm_field", sizePx: sf.radius * TILE_SIZE * 1.9, duration: 0.62 });
+      spawnStormFieldPulseVfx(s, p, sf.radius, 0.62, true);
+      if (s.isPvp) broadcastPvpAction({ kind: "storm_pulse", radius: sf.radius, duration: 0.62 });
       for (const e of [...s.level.enemies]) {
         if (Math.hypot(e.x - p.x, e.y - p.y) <= sf.radius + 0.35) {
           damageEnemy(e, sf.dmg, false, sf.spell.name, 0, 0, { isSkill: true, isAoe: true });
@@ -2410,7 +2801,10 @@ export function updateSimulation(dt) {
       sfx.slash();
       spawnVfxAnim(p.x, p.y, "vfx_leaf_storm", lt.radius * TILE_SIZE * 1.9, 0.42);
       spawnRing(p.x, p.y, lt.radius * TILE_SIZE, "rgba(52, 211, 153, 0.7)", 0.25);
-      if (s.isPvp) broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_leaf_storm", sizePx: lt.radius * TILE_SIZE * 1.9, duration: 0.42 });
+      if (s.isPvp) {
+        broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_leaf_storm", sizePx: lt.radius * TILE_SIZE * 1.9, duration: 0.42, sfx: "slash" });
+        broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: lt.radius * TILE_SIZE, color: "rgba(52, 211, 153, 0.7)", dur: 0.25 });
+      }
       for (const e of [...s.level.enemies]) {
         if (Math.hypot(e.x - p.x, e.y - p.y) <= lt.radius + 0.35) {
           damageEnemy(e, lt.dmg, false, lt.spell.name, 0, 0, { isSkill: true, isAoe: true });
@@ -2456,7 +2850,10 @@ export function updateSimulation(dt) {
           label: fw.spell.name,
         });
       }
-      if (s.isPvp) broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: fw.radius * TILE_SIZE, color: "#f43f5e", dur: 0.25 });
+      if (s.isPvp) {
+        broadcastPvpAction({ kind: "vfx_anim", x: p.x, y: p.y, sheetKey: "vfx_reaver_hw_7", sizePx: fw.radius * TILE_SIZE * 1.5, duration: 0.45, filter: "sepia(1) saturate(6) hue-rotate(-38deg) brightness(1.0) contrast(1.12)", alpha: 0.85, sfx: "slash" });
+        broadcastPvpAction({ kind: "ring", x: p.x, y: p.y, radPx: fw.radius * TILE_SIZE, color: "#f43f5e", dur: 0.25 });
+      }
       for (const e of [...s.level.enemies]) {
         if (Math.hypot(e.x - p.x, e.y - p.y) <= fw.radius + 0.35) {
           damageEnemy(e, Math.round(fw.dmg * 0.65), false, fw.spell.name, 0, 0, { isSkill: true, isAoe: true });
@@ -2487,12 +2884,16 @@ export function updateSimulation(dt) {
         }
       } else {
         for (const e of s.level.enemies) {
-          if (e.isPvpPlayer || e.hp <= 0) continue;
+          if (e.hp <= 0 || (e.isPvpPlayer && !s.isPvpBot)) continue;
           const d = Math.hypot(e.x - gw.x, e.y - gw.y);
           if (d > 0.2 && d <= gw.radius + 0.8) {
             const ang = Math.atan2(gw.y - e.y, gw.x - e.x);
             const pull = (gw.pullSpeed || 2.35) * dt * (e.isBoss ? 0.55 : 1);
             moveWithSlide(e, Math.cos(ang) * pull, Math.sin(ang) * pull, 0.25);
+            if (e.isPvpPlayer) {
+              e.targetX = e.x;
+              e.targetY = e.y;
+            }
           }
         }
       }
@@ -2513,8 +2914,9 @@ export function updateSimulation(dt) {
             if (d <= gw.radius + 0.35) {
               const centerFactor = 1 - Math.min(1, Math.max(0, (d - 0.5) / Math.max(0.5, gw.radius - 0.5))) * 0.5;
               const finalDmg = Math.max(1, Math.round(gw.maxDmg * centerFactor));
-              e.stunTimer = Math.max(e.stunTimer || 0, gw.stunDur);
-              damageEnemy(e, finalDmg, centerFactor >= 0.9, gw.spell.name, 0, 0, { isSkill: true, isAoe: true, stunDur: gw.stunDur });
+              const collapseStun = s.isPvp ? Math.min(1.0, gw.stunDur) : gw.stunDur;
+              if (!e.isPvpPlayer) e.stunTimer = Math.max(e.stunTimer || 0, collapseStun);
+              damageEnemy(e, finalDmg, centerFactor >= 0.9, gw.spell.name, 0, 0, { isSkill: true, isAoe: true, stunDur: collapseStun });
             }
           }
           addFloat(gw.x, gw.y - 0.5, "SINGULARITY!", "#e9d5ff");
@@ -2553,7 +2955,9 @@ export function updateSimulation(dt) {
         sfx.slash();
         s.shake = Math.max(s.shake, 2.5);
         spawnRing(st.x, st.y, st.radius * TILE_SIZE, "rgba(250, 204, 21, 0.28)", 0.28, { lineWidth: 1.5 });
-        if (!st.isVisualOnly) {
+        if (typeof st.onBotTick === "function") {
+          st.onBotTick(st);
+        } else if (!st.isVisualOnly) {
           for (const e of [...s.level.enemies]) {
             if (Math.hypot(e.x - st.x, e.y - st.y) <= st.radius + 0.35) {
               e.chilled = Math.max(e.chilled || 0, st.chillDur);
@@ -2623,7 +3027,8 @@ export function updateSimulation(dt) {
         s.shake = Math.max(s.shake, 11);
         s.hitstop = Math.max(s.hitstop, 0.04);
         if (s.isPvp) {
-          broadcastPvpAction({ kind: "vfx", x: pm.x, y: pm.y, sheetKey: "vfx_fire_explosion", sizePx: expSize, duration: 0.56 });
+          broadcastPvpAction({ kind: "vfx", x: pm.x, y: pm.y, sheetKey: "vfx_fire_explosion", sizePx: expSize, duration: 0.56, sfx: "ultSlam" });
+          broadcastPvpAction({ kind: "decal", x: pm.x, y: pm.y, sheetKey: "vfx_ground_slam_shockwave", sizePx: pm.rad * TILE_SIZE * 1.5, duration: 0.28, opts: { scaleStart: 0.2, scaleEnd: 1.7 } });
           broadcastPvpAction({ kind: "ring", x: pm.x, y: pm.y, radPx: pm.rad * TILE_SIZE, color: "#f97316", dur: 0.42 });
         }
         for (const e of [...s.level.enemies]) {

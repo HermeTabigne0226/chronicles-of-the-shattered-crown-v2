@@ -5,14 +5,17 @@ import { MAP_H, MAP_W, TILE, computeFOV } from "../gameplay/dungeon.js";
 import {
   addFloat,
   addLog,
+  distPointToSegment,
   getActiveSpells,
   getPlayerStats,
+  moveWithSlide,
   runtime,
   saveMeta,
   showFloorBanner,
   spawnBurst,
   spawnGroundDecal,
   spawnRing,
+  spawnTrail,
   spawnVfxAnim,
   TILE_SIZE,
 } from "../core/state.js";
@@ -526,6 +529,7 @@ export const pvpHooks = {
   hideMainMenu: null,
   showMainMenu: null,
   openPvpDialog: null,
+  openLoadoutDialog: null,
   onLobbyStateChange: null,
 };
 
@@ -535,7 +539,7 @@ let pvpRoundLostRetryTimer = null;
 let pvpBgHeartbeatTimer = null;
 let pvpBotNextRoundTimer = null;
 let lastBotMatchConfig = null;
-let lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0 };
+let lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0, skillsHit: 0 };
 
 function clearPvpBotRoundTimer() {
   if (pvpBotNextRoundTimer) {
@@ -649,6 +653,7 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   if (runtime.state) {
     runtime.state.isPvp = false;
     runtime.state.isPvpBot = false;
+    runtime.state.isPvpSandbox = false;
     runtime.state.runEnded = true;
     runtime.state.pvpRoundEnded = true;
     runtime.state.pvpMatchOverShown = false;
@@ -656,6 +661,8 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   document.body.classList.remove("pvp-active");
   const sfHud = document.getElementById("pvp-sf-hud");
   if (sfHud) sfHud.hidden = true;
+  const sbBar = document.getElementById("pvp-sandbox-bar");
+  if (sbBar) sbBar.hidden = true;
   if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
   if (pvpHooks.showMainMenu) pvpHooks.showMainMenu();
   if (openLobby && pvpHooks.openPvpDialog) pvpHooks.openPvpDialog(wasBotMatch ? "solo" : undefined);
@@ -1028,9 +1035,37 @@ export function createOpponentEntity(playerData, spawn) {
     retributionTimer: 0,
     pvpDmgTimer: 0,
     regenTimer: 0,
+    stormField: null,
+    leafTempest: null,
+    feastWarlock: null,
     bobPhase: 0,
-    botAi: { atkCd: 0.75, skillCd: 2.2, dashCd: 3.4, ultCd: 9.0, strafeDir: 1, strafeTimer: 1.4, animTimer: 0 },
+    loadout: Array.isArray(playerData.loadout) && playerData.loadout.length >= 4
+      ? [...playerData.loadout]
+      : [...(CLASS_DEFAULT_LOADOUTS[cls.id] || DEFAULT_LOADOUT)],
+    botAi: { atkCd: 0.75, skillCd: 4.5, dashCd: 3.4, ultCd: 11.0, strafeDir: 1, strafeTimer: 1.4, animTimer: 0 },
   };
+}
+
+function pickRandomClassLoadout(heroClassId) {
+  const safeId = heroClassId === "paladin" ? "gilded" : heroClassId;
+  const fallback = [...(CLASS_DEFAULT_LOADOUTS[safeId] || DEFAULT_LOADOUT)];
+  const pool = SPELLS.filter((sp) => sp.heroClass === safeId && !sp.legacy);
+  return [1, 2, 3, 4].map((slotNum, idx) => {
+    const candidates = pool.filter((sp) => (slotNum === 4 ? sp.isUltimate || sp.slot === 4 : sp.slot === slotNum && !sp.isUltimate));
+    if (candidates.length === 0) return fallback[idx];
+    return candidates[Math.floor(Math.random() * candidates.length)].id;
+  });
+}
+
+function buildPvpInitialSpellCooldowns(player) {
+  const cds = Object.fromEntries(SPELLS.map((sp) => [sp.id, 0]));
+  for (const sp of getActiveSpells(player)) {
+    const rank = player?.skillRanks?.[sp.id] || 0;
+    if (rank <= 0 || !Array.isArray(sp.cooldowns) || sp.cooldowns.length === 0) continue;
+    const rIdx = Math.min(rank - 1, sp.cooldowns.length - 1);
+    cds[sp.id] = sp.cooldowns[rIdx];
+  }
+  return cds;
 }
 
 function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
@@ -1048,14 +1083,26 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
   player.aimAngle = mySlot === 1 ? Math.PI : 0;
 
   const opp = createOpponentEntity(oppInfo, oppSpawn);
+  if (room.isSandbox) {
+    opp.x = Math.round(MAP_W * 0.6) + 0.5;
+    opp.y = mySpawn.y + 0.5;
+    opp.targetX = opp.x;
+    opp.targetY = opp.y;
+  }
   level.enemies = [opp];
   computeFOV(level, mySpawn.x, mySpawn.y, 6);
 
-  const introDur = isNextRound ? 3.0 : 6.5;
+  const isSandbox = Boolean(room.isSandbox);
+  const introDur = isSandbox ? 0 : isNextRound ? 3.0 : 6.5;
   runtime.state = {
     startedByUser: true,
     isPvp: true,
     isPvpBot: Boolean(room.isBotMatch),
+    isPvpSandbox: isSandbox,
+    pvpSandboxNoCd: false,
+    pvpSandboxBotActive: false,
+    pvpSandboxSpawn: { myX: mySpawn.x + 0.5, myY: mySpawn.y + 0.5, oppX: opp.x, oppY: opp.y },
+    pvpSandboxDps: { total: 0, lastHit: 0, startAt: 0, lastAt: 0 },
     pvpBotDifficulty: room.botDifficulty || "hard",
     pvpRoom: room,
     pvpStats: lastPvpMatchStats,
@@ -1066,10 +1113,10 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     pvpRoundEnded: false,
     pvpMatchOverShown: false,
     pvpTimeoutSent: false,
-    pvpRoundTimer: 99,
+    pvpRoundTimer: isSandbox ? 999 : 99,
     pvpRoundBanner: null,
     pvpIntroTimer: introDur,
-    pvpIntroEndsAt: performance.now() + introDur * 1000,
+    pvpIntroEndsAt: isSandbox ? 0 : performance.now() + introDur * 1000,
     pvpPowerups: [],
     pvpPowerupTimer: 0.25,
     pvpNextPowerupId: 1,
@@ -1103,7 +1150,7 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     lastFovTile: { x: mySpawn.x, y: mySpawn.y },
     seenBosses: new Set(),
     shardsCollected: [false, false, false, false],
-    spellCooldowns: Object.fromEntries(SPELLS.map((sp) => [sp.id, 0])),
+    spellCooldowns: buildPvpInitialSpellCooldowns(player),
     player,
     projectiles: [],
     slashes: [],
@@ -1113,6 +1160,8 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     beams: [],
     arrowStorms: [],
     frostZones: [],
+    blizzardZones: [],
+    electricMarks: [],
     fallingArrows: [],
     enemyHazards: [],
     afterimages: [],
@@ -1244,6 +1293,7 @@ export function startSoloPvpBotMatch({
   heroClass = "mage",
   loadout = null,
   botClass = "random",
+  botSkillMode = "random",
   difficulty = "hard",
   mapId = 0,
 } = {}) {
@@ -1261,6 +1311,10 @@ export function startSoloPvpBotMatch({
   const myLoadout = Array.isArray(loadout) && loadout.length >= 4
     ? [...loadout]
     : [...(CLASS_DEFAULT_LOADOUTS[myClass] || DEFAULT_LOADOUT)];
+  const safeSkillMode = botSkillMode === "default" ? "default" : "random";
+  const botLoadout = safeSkillMode === "default"
+    ? [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)]
+    : pickRandomClassLoadout(resolvedBotClass);
   const safeMapId = Number.isInteger(Number(mapId)) ? Math.max(0, Math.min(PVP_MAPS.length - 1, Number(mapId))) : 0;
   const safeDiff = ["normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
 
@@ -1269,6 +1323,7 @@ export function startSoloPvpBotMatch({
     heroClass: myClass,
     loadout: myLoadout,
     botClass: validHeroes.includes(botClass) ? botClass : "random",
+    botSkillMode: safeSkillMode,
     difficulty: safeDiff,
     mapId: safeMapId,
   };
@@ -1293,7 +1348,68 @@ export function startSoloPvpBotMatch({
         slot: 1,
         heroName: botNames[resolvedBotClass] || "AI Rival",
         heroClass: resolvedBotClass,
-        loadout: [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)],
+        loadout: botLoadout,
+        ready: true,
+      },
+    ],
+  };
+
+  startPvpMatchSession(room, 0);
+  const botSkillNames = botLoadout
+    .map((id) => SPELLS.find((sp) => sp.id === id)?.name)
+    .filter(Boolean)
+    .join(" · ");
+  if (botSkillNames) {
+    addLog(`${botNames[resolvedBotClass] || "AI Rival"} skills: ${botSkillNames}`, "info");
+  }
+}
+
+export function startPvpSandboxMatch({
+  heroName,
+  heroClass = "mage",
+  loadout = null,
+  botClass = "random",
+  botSkillMode = "random",
+  difficulty = "hard",
+  mapId = 0,
+} = {}) {
+  const validHeroes = ["mage", "gilded", "ranger", "reaver"];
+  const myClass = validHeroes.includes(heroClass) ? heroClass : "mage";
+  const resolvedBotClass = validHeroes.includes(botClass)
+    ? botClass
+    : validHeroes[Math.floor(Math.random() * validHeroes.length)];
+  const myLoadout = Array.isArray(loadout) && loadout.length >= 4
+    ? [...loadout]
+    : [...(CLASS_DEFAULT_LOADOUTS[myClass] || DEFAULT_LOADOUT)];
+  const safeSkillMode = botSkillMode === "default" ? "default" : "random";
+  const botLoadout = safeSkillMode === "default"
+    ? [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)]
+    : pickRandomClassLoadout(resolvedBotClass);
+  const safeMapId = Number.isInteger(Number(mapId)) ? Math.max(0, Math.min(PVP_MAPS.length - 1, Number(mapId))) : 0;
+  const safeDiff = ["normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+
+  const room = {
+    id: "solo_sandbox",
+    name: "Skill Tester Sandbox",
+    mapId: safeMapId,
+    round: 1,
+    scores: [0, 0],
+    isBotMatch: true,
+    isSandbox: true,
+    botDifficulty: safeDiff,
+    players: [
+      {
+        slot: 0,
+        heroName: (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Challenger"),
+        heroClass: myClass,
+        loadout: myLoadout,
+        ready: true,
+      },
+      {
+        slot: 1,
+        heroName: `Target Dummy (${HERO_CLASSES[resolvedBotClass]?.name || "Hero"})`,
+        heroClass: resolvedBotClass,
+        loadout: botLoadout,
         ready: true,
       },
     ],
@@ -1302,11 +1418,158 @@ export function startSoloPvpBotMatch({
   startPvpMatchSession(room, 0);
 }
 
+export function switchPvpSandboxClass(heroClassId) {
+  const s = runtime.state;
+  if (!s?.isPvpSandbox || !s.player) return;
+  const valid = ["mage", "gilded", "ranger", "reaver"];
+  if (!valid.includes(heroClassId)) return;
+  const oldP = s.player;
+  const nextLoadout = [...(CLASS_DEFAULT_LOADOUTS[heroClassId] || DEFAULT_LOADOUT)];
+  const nextP = buildBalancedPvpPlayer(oldP.name, heroClassId, nextLoadout);
+  nextP.x = oldP.x;
+  nextP.y = oldP.y;
+  nextP.facingLeft = oldP.facingLeft;
+  nextP.aimAngle = oldP.aimAngle;
+  s.player = nextP;
+  if (s.pvpMyInfo) {
+    s.pvpMyInfo.heroClass = heroClassId;
+    s.pvpMyInfo.loadout = [...nextLoadout];
+  }
+  s.spellCooldowns = Object.fromEntries(SPELLS.map((sp) => [sp.id, 0]));
+  s.projectiles = [];
+  s.frostZones = [];
+  s.blizzardZones = [];
+  s.infernoZones = [];
+  s.gravityWells = [];
+  s.arrowStorms = [];
+  s.fallingArrows = [];
+  s.electricMarks = [];
+  const sfHud = document.getElementById("pvp-sf-hud");
+  if (sfHud?.dataset) delete sfHud.dataset.p1Sig;
+  if (pvpHooks.buildSpellButtons) pvpHooks.buildSpellButtons();
+  if (pvpHooks.updateUI) pvpHooks.updateUI();
+  runtime.uiDirty = true;
+  addFloat(nextP.x, nextP.y - 0.55, `${HERO_CLASSES[heroClassId]?.name || heroClassId}!`, "#38bdf8");
+}
+
+export function updatePvpSandboxLoadout(newLoadout) {
+  const s = runtime.state;
+  const p = s?.player;
+  if (!s?.isPvpSandbox || !p || !Array.isArray(newLoadout) || newLoadout.length < 4) return;
+  p.loadout = [...newLoadout];
+  const ranks = {};
+  for (const sp of SPELLS) ranks[sp.id] = 0;
+  for (const spId of newLoadout) ranks[spId] = 2;
+  p.skillRanks = ranks;
+  if (s.pvpMyInfo) s.pvpMyInfo.loadout = [...newLoadout];
+  if (s.pvpSandboxNoCd) {
+    for (const k of Object.keys(s.spellCooldowns || {})) s.spellCooldowns[k] = 0;
+  }
+  const sfHud = document.getElementById("pvp-sf-hud");
+  if (sfHud?.dataset) delete sfHud.dataset.p1Sig;
+  if (pvpHooks.buildSpellButtons) pvpHooks.buildSpellButtons();
+  if (pvpHooks.updateUI) pvpHooks.updateUI();
+  runtime.uiDirty = true;
+}
+
+export function togglePvpSandboxNoCd() {
+  const s = runtime.state;
+  if (!s?.isPvpSandbox) return;
+  s.pvpSandboxNoCd = !s.pvpSandboxNoCd;
+  if (s.pvpSandboxNoCd && s.player) {
+    s.player.dashCd = 0;
+    for (const k of Object.keys(s.spellCooldowns || {})) s.spellCooldowns[k] = 0;
+  }
+  runtime.uiDirty = true;
+  if (pvpHooks.updateUI) pvpHooks.updateUI();
+}
+
+export function togglePvpSandboxBot() {
+  const s = runtime.state;
+  if (!s?.isPvpSandbox) return;
+  s.pvpSandboxBotActive = !s.pvpSandboxBotActive;
+  if (s.pvpOpponent) {
+    const clsName = HERO_CLASSES[s.pvpOpponent.heroClass]?.name || "Hero";
+    s.pvpOpponent.name = s.pvpSandboxBotActive ? `AI ${clsName}` : `Target Dummy (${clsName})`;
+    if (s.pvpOppInfo) s.pvpOppInfo.heroName = s.pvpOpponent.name;
+  }
+  const sfHud = document.getElementById("pvp-sf-hud");
+  if (sfHud?.dataset) delete sfHud.dataset.p2Sig;
+  runtime.uiDirty = true;
+  if (pvpHooks.updateUI) pvpHooks.updateUI();
+}
+
+export function resetPvpSandbox() {
+  const s = runtime.state;
+  if (!s?.isPvpSandbox) return;
+  const p = s.player;
+  const opp = s.pvpOpponent;
+  const sp = s.pvpSandboxSpawn;
+  if (p) {
+    const stats = getPlayerStats(p);
+    p.hp = stats.maxHp;
+    p.mp = stats.maxMp;
+    p.dashCd = 0;
+    p.stunTimer = 0;
+    p.frozenTimer = 0;
+    p.slowTimer = 0;
+    p.sunderTimer = 0;
+    p.pvpPoisonTimer = 0;
+    p.pvpBleedTimer = 0;
+    p.pvpBurnTimer = 0;
+    p.stormField = null;
+    p.leafTempest = null;
+    p.pyroBeam = null;
+    p.feastWarlock = null;
+    if (sp) {
+      p.x = sp.myX;
+      p.y = sp.myY;
+    }
+  }
+  if (opp) {
+    opp.hp = opp.maxHp || 1000;
+    opp.stunTimer = 0;
+    opp.frozenTimer = 0;
+    opp.chilled = 0;
+    opp.sunderTimer = 0;
+    opp.tempDefTimer = 0;
+    opp.manaShieldTimer = 0;
+    opp.hasteTimer = 0;
+    opp.retributionTimer = 0;
+    opp.stormField = null;
+    opp.leafTempest = null;
+    opp.feastWarlock = null;
+    opp.ultCharge = null;
+    opp.radiantCharge = null;
+    opp.valiantCharge = null;
+    if (sp) {
+      opp.x = sp.oppX;
+      opp.y = sp.oppY;
+      opp.targetX = sp.oppX;
+      opp.targetY = sp.oppY;
+    }
+  }
+  for (const k of Object.keys(s.spellCooldowns || {})) s.spellCooldowns[k] = 0;
+  s.projectiles = [];
+  s.enemyHazards = [];
+  s.frostZones = [];
+  s.blizzardZones = [];
+  s.infernoZones = [];
+  s.gravityWells = [];
+  s.arrowStorms = [];
+  s.fallingArrows = [];
+  s.electricMarks = [];
+  s.pvpSandboxDps = { total: 0, lastHit: 0, startAt: 0, lastAt: 0 };
+  runtime.uiDirty = true;
+  if (pvpHooks.updateUI) pvpHooks.updateUI();
+  if (opp) addFloat(opp.x, opp.y - 0.5, "RESET!", "#38bdf8");
+}
+
 export function startPvpMatchSession(room, mySlot) {
   clearPvpEndCountdown();
   clearPvpRoundLostRetry();
   clearPvpBotRoundTimer();
-  lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0 };
+  lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0, skillsHit: 0 };
   closeModalIfOpen("confirm-dialog", "match_start");
   closeModalIfOpen("end-dialog", "match_start");
   const matchOverlay = document.getElementById("pvp-match-overlay");
@@ -1314,7 +1577,9 @@ export function startPvpMatchSession(room, mySlot) {
   setupPvpMatchEntities(room, mySlot, false);
   startPvpBgHeartbeat();
   const st = runtime.state;
-  setTimeout(() => { if (runtime.state === st) syncPvpIntroTimer(st); }, 6560);
+  if (!room.isSandbox) {
+    setTimeout(() => { if (runtime.state === st) syncPvpIntroTimer(st); }, 6560);
+  }
   runtime.isCanvasVisible = true;
   runtime.lastFrameTime = performance.now();
   document.body.classList.add("pvp-active");
@@ -1325,8 +1590,14 @@ export function startPvpMatchSession(room, mySlot) {
   if (pvpHooks.updateUI) pvpHooks.updateUI();
   if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
   runtime.uiDirty = true;
-  showPvpVsLoadingScreen(room, mySlot, 5000);
-  addLog(`${room.isBotMatch ? "Solo AI Sparring" : "PvP Duel"} started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`, "story");
+  if (room.isSandbox) {
+    const vsOverlay = document.getElementById("pvp-vs-screen");
+    if (vsOverlay) vsOverlay.hidden = true;
+    addLog("Skill Tester Sandbox ready! Swap classes, skills, or toggle No Cooldown anytime.", "story");
+  } else {
+    showPvpVsLoadingScreen(room, mySlot, 5000);
+    addLog(`${room.isBotMatch ? "Solo AI Sparring" : "PvP Duel"} started on ${runtime.state.level.pvpMap.name}! Best of 3 rounds (1,000 HP).`, "story");
+  }
 }
 
 export function startPvpRound(room, mySlot) {
@@ -1337,6 +1608,11 @@ export function startPvpRound(room, mySlot) {
   closeModalIfOpen("end-dialog", "next_round");
   const matchOverlay = document.getElementById("pvp-match-overlay");
   if (matchOverlay) matchOverlay.hidden = true;
+  const sfHud = document.getElementById("pvp-sf-hud");
+  if (sfHud) {
+    delete sfHud.dataset.p1Sig;
+    delete sfHud.dataset.p2Sig;
+  }
   setupPvpMatchEntities(room, mySlot, true);
   startPvpBgHeartbeat();
   const st = runtime.state;
@@ -1463,6 +1739,17 @@ function finishBotPvpRound(winnerSlot, reason = "ko") {
     });
     return;
   }
+  if (s.pvpRoom) {
+    s.pvpRoom.round = roundNum + 1;
+    const roomRef = s.pvpRoom;
+    s.pvpBotNextRoundAt = performance.now() + 2500;
+    pvpBotNextRoundTimer = setTimeout(() => {
+      if (runtime.state?.isPvpBot && !runtime.state.runEnded && runtime.state.pvpRoundEnded) {
+        runtime.state.pvpBotNextRoundAt = 0;
+        startPvpRound(roomRef, 0);
+      }
+    }, 2600);
+  }
   handleRemoteRoundOver({
     winnerSlot,
     isDraw: winnerSlot < 0,
@@ -1470,15 +1757,6 @@ function finishBotPvpRound(winnerSlot, reason = "ko") {
     round: roundNum,
     reason,
   });
-  if (s.pvpRoom) {
-    s.pvpRoom.round = roundNum + 1;
-    const roomRef = s.pvpRoom;
-    pvpBotNextRoundTimer = setTimeout(() => {
-      if (runtime.state?.isPvpBot && !runtime.state.runEnded) {
-        startPvpRound(roomRef, 0);
-      }
-    }, 2600);
-  }
 }
 
 function isPvpBotTileWalkable(level, tx, ty) {
@@ -1499,6 +1777,560 @@ function tryMovePvpBot(opp, level, dx, dy) {
   opp.targetY = opp.y;
 }
 
+const BOT_BUFF_SPELLS = new Set([
+  "mana_shield",
+  "iron_bastion",
+  "sovereign_grace",
+  "seal_retribution",
+  "battle_rally",
+  "pact_of_the_chalice",
+  "hematic_shroud",
+]);
+
+function castBotUltimateById(spellId, s, opp, p, ang, dmgScale) {
+  const sp = SPELLS.find((x) => x.id === spellId);
+  const label = sp?.name || "Ultimate";
+  if (spellId === "meteor_strike") {
+    const rad = 2.5;
+    const delay = 0.48;
+    const tx = p.x;
+    const ty = p.y;
+    const facingRight = Math.abs(Math.cos(ang)) > 0.12 ? Math.cos(ang) > 0 : !opp.facingLeft;
+    sfx.magicOrb();
+    spawnVfxAnim(tx, ty, "vfx_meteor_strike", rad * TILE_SIZE * 2.15, 1.5, {
+      flipX: facingRight,
+      anchorX: 0.5,
+      anchorY: 0.78,
+    });
+    spawnRing(tx, ty, rad * TILE_SIZE, "rgba(251, 146, 60, 0.8)", delay);
+    s.enemyHazards.push({
+      x: tx, y: ty, radius: rad, timer: delay, maxTimer: delay,
+      color: "#f97316", kind: "meteor",
+      dmg: Math.round(135 * dmgScale), isCrit: true, stunDur: 0.9, label,
+    });
+    addFloat(opp.x, opp.y - 0.55, "METEOR STRIKE!", "#f97316");
+    return;
+  }
+  if (spellId === "arcane_cataclysm") {
+    const rad = 3.0;
+    const delay = 0.95;
+    const tx = p.x;
+    const ty = p.y;
+    sfx.magicOrb();
+    sfx.gravityPull();
+    spawnVfxAnim(tx, ty, "vfx_gravity_well", rad * TILE_SIZE * 2.05, delay);
+    spawnRing(tx, ty, rad * TILE_SIZE, "#a855f7", delay);
+    spawnBurst(tx, ty, "#c084fc", 16, 1.2);
+    s.enemyHazards.push({
+      x: tx, y: ty, radius: rad, timer: delay, maxTimer: delay,
+      color: "#a855f7", kind: "gravity_well", hideCircle: true,
+      dmg: Math.round(132 * dmgScale), isCrit: true, stunDur: 1.1, label,
+    });
+    addFloat(opp.x, opp.y - 0.55, "SINGULARITY!", "#c084fc");
+    return;
+  }
+  if (spellId === "glacial_blizzard") {
+    const rad = 3.0;
+    const zoneDur = 3.5;
+    const tx = p.x;
+    const ty = p.y;
+    const vfxSize = Math.round(rad * TILE_SIZE * 2.1);
+    sfx.blizzard();
+    spawnVfxAnim(tx, ty, "vfx_glacial_blizzard", vfxSize, zoneDur, { anchorX: 0.5, anchorY: 0.72, loops: 3 });
+    spawnRing(tx, ty, rad * TILE_SIZE, "#38bdf8", 0.45);
+    spawnBurst(tx, ty, "#bae6fd", 18, 1.25);
+    if (!Array.isArray(s.blizzardZones)) s.blizzardZones = [];
+    s.blizzardZones.push({
+      x: tx,
+      y: ty,
+      rad,
+      timer: zoneDur,
+      dmg: Math.round(125 * dmgScale),
+      dotDmg: Math.max(8, Math.round(16 * dmgScale)),
+      dotTimer: 0.7,
+      sfxTimer: 0.75,
+      freezeDur: 2.0,
+      chillDur: 3.0,
+      freezeAfter: 1.0,
+      name: label,
+      isEnemy: true,
+      exposure: new Map(),
+      done: new Set(),
+    });
+    addFloat(opp.x, opp.y - 0.55, "GLACIAL BLIZZARD!", "#38bdf8");
+    return;
+  }
+  if (spellId === "sacred_tempest") {
+    const rad = 2.8;
+    const chargeDur = 1.05;
+    sfx.divineCharge(chargeDur);
+    opp.ultCharge = {
+      timer: chargeDur,
+      duration: chargeDur,
+      radius: rad,
+      isBotAttack: true,
+      dmg: Math.round(140 * dmgScale),
+      stunDur: 1.0,
+      label,
+    };
+    addFloat(opp.x, opp.y - 0.55, "CHARGING...", "#fde047");
+    return;
+  }
+  if (spellId === "skyfall_slam") {
+    const rad = 2.8;
+    const delay = 0.8;
+    const tx = p.x;
+    const ty = p.y;
+    sfx.ultLeap();
+    opp.leap = { progress: 0, duration: delay, radius: rad };
+    spawnBurst(opp.x, opp.y, "#fde047", 14, 1.1);
+    s.enemyHazards.push({
+      x: tx, y: ty, radius: rad, timer: delay, maxTimer: delay,
+      color: "#f97316", kind: "skyfall_slam",
+      dmg: Math.round(138 * dmgScale), isCrit: true, stunDur: 1.0, label,
+    });
+    addFloat(opp.x, opp.y - 0.55, "SKYFALL!", "#f97316");
+    return;
+  }
+  if (spellId === "siege_barrage") {
+    const rad = 2.6;
+    const tx = p.x;
+    const ty = p.y;
+    sfx.pierceShot();
+    sfx.windVolley();
+    spawnVfxAnim(tx, ty, "vfx_shockwave_ring", rad * TILE_SIZE * 1.35, 0.38, { alpha: 0.65 });
+    if (!s.arrowStorms) s.arrowStorms = [];
+    if (!s.fallingArrows) s.fallingArrows = [];
+    s.arrowStorms.push({
+      x: tx,
+      y: ty,
+      radius: rad,
+      duration: 3.0,
+      timer: 3.0,
+      tickInterval: 0.35,
+      tickTimer: 0,
+      spawnTimer: 0,
+      isVisualOnly: true,
+      onBotTick: (storm) => {
+        if (s.pvpRoundEnded || s.runEnded || p.hp <= 0) return;
+        if (Math.hypot(p.x - storm.x, p.y - storm.y) <= storm.radius + 0.35) {
+          applyIncomingPvpHit({ dmg: Math.round(24 * dmgScale), isCrit: Math.random() < 0.2, source: label, chillDur: 1.4 });
+        }
+      },
+    });
+    addFloat(opp.x, opp.y - 0.55, "SIEGE BARRAGE!", "#fde047");
+    return;
+  }
+  if (spellId === "leaf_tempest") {
+    const rad = 2.8;
+    sfx.windVolley();
+    opp.hasteTimer = Math.max(opp.hasteTimer || 0, 2.6);
+    opp.leafTempest = {
+      timer: 2.6,
+      tickInterval: 0.35,
+      tickTimer: 0,
+      radius: rad,
+      dmg: Math.round(36 * dmgScale),
+      label,
+      isBotAttack: true,
+    };
+    addFloat(opp.x, opp.y - 0.55, "EMERALD TEMPEST!", "#34d399");
+    return;
+  }
+  if (spellId === "feast_of_the_warlock") {
+    const rad = 3.2;
+    sfx.playClip("assets/generated/reaver-sfx/sfx_ult_b_feast_of_the_warlock.wav", 0.72);
+    opp.hasteTimer = Math.max(opp.hasteTimer || 0, 2.4);
+    opp.feastWarlock = {
+      timer: 2.4,
+      tickInterval: 0.45,
+      tickTimer: 0.45,
+      radius: rad,
+      dmg: Math.round(38 * dmgScale),
+      label,
+      isBotAttack: true,
+    };
+    spawnVfxAnim(opp.x, opp.y, "vfx_reaver_slash_2", rad * TILE_SIZE * 1.65, 0.75, {
+      loops: 2,
+      filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.98) contrast(1.25)",
+      alpha: 0.92,
+    });
+    spawnVfxAnim(opp.x, opp.y - 0.35, "vfx_doom_mark", 62, 0.95, { followTarget: opp, offsetY: -22, alpha: 0.95 });
+    spawnRing(opp.x, opp.y, rad * TILE_SIZE, "#f43f5e", 0.42);
+    if (Math.hypot(p.x - opp.x, p.y - opp.y) <= rad + 0.4) {
+      const dmg = Math.round(68 * dmgScale);
+      applyIncomingPvpHit({ dmg, isCrit: true, source: label, knockX: Math.cos(ang) * 2.5, knockY: Math.sin(ang) * 2.5 });
+      opp.hp = Math.min(opp.maxHp || 1000, opp.hp + Math.round(dmg * 0.3));
+    }
+    addFloat(opp.x, opp.y - 0.55, "WARLOCK FEAST!", "#fb7185");
+    return;
+  }
+  // Default / crimson_eclipse
+  const rad = 3.4;
+  const chargeDur = 1.5;
+  sfx.playClip("assets/generated/reaver-sfx/sfx_ult_a_crimson_eclipse.wav", 0.72);
+  opp.ultCharge = {
+    timer: chargeDur,
+    duration: chargeDur,
+    radius: rad,
+    isEclipse: true,
+    isBotAttack: true,
+    dmg: Math.round(145 * dmgScale),
+    stunDur: 0.9,
+    label,
+  };
+  spawnRing(opp.x, opp.y, rad * TILE_SIZE, "#f43f5e", 0.35);
+  addFloat(opp.x, opp.y - 0.55, "CRIMSON ECLIPSE!", "#fb7185");
+}
+
+function castBotSkillById(spellId, s, opp, p, dist, ang, dmgScale) {
+  const sp = SPELLS.find((x) => x.id === spellId);
+  const label = sp?.name || "Arena Skill";
+  switch (spellId) {
+    case "arcane_beam":
+    case "pyro_beam": {
+      sfx.smite();
+      const isPyro = spellId === "pyro_beam";
+      const maxRange = isPyro ? 6.8 : 6.5;
+      const dirX = Math.cos(ang);
+      const dirY = Math.sin(ang);
+      let endDist = maxRange;
+      for (let d = 0.25; d <= maxRange; d += 0.25) {
+        const tx = Math.floor(opp.x + dirX * d);
+        const ty = Math.floor(opp.y + dirY * d);
+        if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H || s.level.grid[ty]?.[tx] === TILE.WALL) {
+          endDist = Math.max(1.0, d - 0.1);
+          break;
+        }
+      }
+      const endX = opp.x + dirX * endDist;
+      const endY = opp.y + dirY * endDist;
+      const beamPx = Math.max(isPyro ? 128 : 96, Math.round(endDist * TILE_SIZE));
+      spawnVfxAnim(
+        opp.x + dirX * 0.35,
+        opp.y + dirY * 0.35,
+        isPyro ? "vfx_pyro_beam" : "vfx_arcane_beam",
+        beamPx,
+        isPyro ? 1.1 : 0.45,
+        isPyro
+          ? { angle: ang, anchorX: 0.05, anchorY: 0.67, loops: 2, followTarget: opp, followAim: true }
+          : { angle: ang, anchorX: 0, anchorY: 0.5 }
+      );
+      spawnBurst(endX, endY, isPyro ? "#fb923c" : "#38bdf8", 14, 1.1);
+      if (distPointToSegment(p.x, p.y, opp.x, opp.y, endX, endY) <= 0.72) {
+        spawnBurst(p.x, p.y, isPyro ? "#fb923c" : "#c084fc", 10, 0.9);
+        applyIncomingPvpHit({ dmg: Math.round((isPyro ? 84 : 78) * dmgScale), isCrit: Math.random() < 0.25, source: label, knockX: dirX * 2.8, knockY: dirY * 2.8 });
+      }
+      return true;
+    }
+    case "chain_lightning": {
+      sfx.zap();
+      const segPx = Math.max(64, Math.round(Math.min(7.0, Math.max(1.5, dist)) * TILE_SIZE));
+      spawnVfxAnim(opp.x, opp.y, "vfx_chain_lightning", segPx, 0.42, { angle: ang, anchorX: 0, anchorY: 0.5 });
+      if (dist <= 7.0) {
+        spawnVfxAnim(p.x, p.y, "vfx_lightning_impact", 64, 0.34);
+        applyIncomingPvpHit({ dmg: Math.round(72 * dmgScale), isCrit: Math.random() < 0.25, source: label, stunDur: 0.45 });
+      }
+      return true;
+    }
+    case "void_rift": {
+      const rad = 2.6;
+      const tx = p.x;
+      const ty = p.y;
+      sfx.voidRift();
+      spawnVfxAnim(tx, ty, "vfx_void_rift", rad * TILE_SIZE * 1.9, 0.9, { angle: ang });
+      spawnRing(tx, ty, rad * TILE_SIZE, "#c084fc", 0.45);
+      spawnBurst(tx, ty, "#a855f7", 18, 1.3);
+      if (Math.hypot(p.x - tx, p.y - ty) <= rad + 0.4) {
+        applyIncomingPvpHit({ dmg: Math.round(76 * dmgScale), isCrit: Math.random() < 0.25, source: label, sunderDur: 3.0, stunDur: 0.45 });
+      }
+      return true;
+    }
+    case "inferno_pillar": {
+      const rad = 2.3;
+      const tx = p.x;
+      const ty = p.y;
+      sfx.nova();
+      spawnVfxAnim(tx, ty + 0.25, "vfx_inferno_pillar", rad * TILE_SIZE * 1.35, 3.0, { anchorX: 0.5, anchorY: 0.88, loops: 3, scaleStart: 0.78, scaleEnd: 1.0 });
+      spawnRing(tx, ty, rad * 0.72 * TILE_SIZE, "#ef4444", 0.35);
+      spawnBurst(tx, ty, "#fb923c", 14, 1.1);
+      s.enemyHazards.push({
+        x: tx, y: ty, radius: rad, timer: 0.55, maxTimer: 0.55,
+        pulsesLeft: 3, pulseInterval: 0.65, hideCircle: true,
+        color: "#fb923c", kind: "inferno_pillar", dmg: Math.round(28 * dmgScale), isCrit: Math.random() < 0.22, label,
+      });
+      return true;
+    }
+    case "mana_shield": {
+      opp.manaShieldTimer = Math.max(opp.manaShieldTimer || 0, 3.6);
+      opp.tempDefTimer = Math.max(opp.tempDefTimer || 0, 3.6);
+      sfx.heal();
+      spawnVfxAnim(opp.x, opp.y, "vfx_mana_shield", 64, 0.72, { followTarget: opp, anchorX: 0.5, anchorY: 0.6, alpha: 0.88 });
+      spawnBurst(opp.x, opp.y, "#818cf8", 14, 1.0);
+      spawnRing(opp.x, opp.y, 40, "#818cf8", 0.38);
+      addFloat(opp.x, opp.y - 0.4, "MANA SHIELD!", "#818cf8");
+      return true;
+    }
+    case "thunder_storm": {
+      const dur = 3.6;
+      const baseRad = 2.1;
+      const maxRad = 3.6;
+      sfx.nova();
+      opp.hasteTimer = Math.max(opp.hasteTimer || 0, 2.5);
+      opp.stormField = {
+        timer: dur,
+        duration: dur,
+        tickInterval: 0.6,
+        tickTimer: 0,
+        baseRadius: baseRad,
+        maxRadius: maxRad,
+        radius: baseRad,
+        dmg: Math.round(36 * dmgScale),
+        label,
+        isBotAttack: true,
+      };
+      spawnVfxAnim(opp.x, opp.y, "vfx_storm_field", baseRad * TILE_SIZE * 1.9, 0.72, { followTarget: opp, anchorX: 0.5, anchorY: 0.54 });
+      return true;
+    }
+    case "arcane_bolt": {
+      sfx.frost();
+      const speed = 11.5;
+      s.projectiles.push({
+        x: opp.x + Math.cos(ang) * 0.4, y: opp.y + Math.sin(ang) * 0.4,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        radius: 0.25, dmg: Math.round(72 * dmgScale), color: "#38bdf8",
+        projKind: "frost_orb", isFrostLance: true, isMagicOrb: true,
+        chill: 2.5,
+        frostRadius: 2.0,
+        frostDuration: 4.0,
+        frostFreezeDur: 1.0,
+        frostShatterDmg: Math.round(45 * dmgScale),
+        life: 7.5 / speed, isEnemy: true, isPvpVisual: false,
+        onPvpHit: () => {
+          applyIncomingPvpHit({ dmg: Math.round(72 * dmgScale), isCrit: Math.random() < 0.25, source: label, chillDur: 2.0, knockX: Math.cos(ang) * 2.2, knockY: Math.sin(ang) * 2.2 });
+        },
+      });
+      return true;
+    }
+    case "iron_bastion": {
+      opp.tempDefTimer = 3.5;
+      sfx.shieldClang();
+      spawnVfxAnim(opp.x, opp.y, "vfx_shield_bubble", 86, 0.72);
+      spawnBurst(opp.x, opp.y, "#38bdf8", 14, 1.1);
+      spawnRing(opp.x, opp.y, 32, "#facc15", 0.35);
+      addFloat(opp.x, opp.y - 0.35, "AEGIS BULWARK!", "#38bdf8");
+      return true;
+    }
+    case "radiant_cleave": {
+      sfx.heal();
+      opp.radiantCharge = { timer: 0.65, duration: 0.65, angle: ang, isBotAttack: true, dmg: Math.round(78 * dmgScale) };
+      spawnRing(opp.x, opp.y, 34, "#fb923c", 0.35);
+      spawnBurst(opp.x, opp.y, "#fde047", 10, 0.9);
+      return true;
+    }
+    case "valiant_charge": {
+      sfx.dash();
+      for (let step = 0; step < 6; step++) {
+        tryMovePvpBot(opp, s.level, Math.cos(ang) * 0.42, Math.sin(ang) * 0.42);
+      }
+      sfx.smite();
+      s.beams.push({ x: opp.x * TILE_SIZE, y: opp.y * TILE_SIZE, color: "#38bdf8", life: 0.28, maxLife: 0.28 });
+      spawnBurst(opp.x, opp.y, "#facc15", 20, 1.4);
+      spawnRing(opp.x, opp.y, 1.75 * TILE_SIZE, "#38bdf8", 0.3);
+      spawnGroundDecal(opp.x, opp.y, "vfx_spear_impact_crater", 104, 0.95, { scaleStart: 0.55, scaleEnd: 1.05 });
+      if (Math.hypot(p.x - opp.x, p.y - opp.y) <= 2.2) {
+        applyIncomingPvpHit({ dmg: Math.round(74 * dmgScale), isCrit: Math.random() < 0.25, source: label, stunDur: 0.7, knockX: Math.cos(ang) * 3.8, knockY: Math.sin(ang) * 3.8 });
+      }
+      return true;
+    }
+    case "sovereign_grace":
+    case "battle_rally": {
+      const isRally = spellId === "battle_rally";
+      if (isRally) sfx.rallyHorn();
+      else sfx.heal();
+      if (!isRally) opp.hasteTimer = Math.max(opp.hasteTimer || 0, 3.5);
+      if (isRally) opp.pvpDmgTimer = Math.max(opp.pvpDmgTimer || 0, 4.5);
+      const healAmt = Math.round((opp.maxHp || 1000) * (isRally ? 0.06 : 0.09));
+      opp.hp = Math.min(opp.maxHp || 1000, opp.hp + healAmt);
+      spawnVfxAnim(opp.x, opp.y, "vfx_holy_heal", 68, 0.75, { anchorX: 0.5, anchorY: 0.78 });
+      spawnBurst(opp.x, opp.y, isRally ? "#fb923c" : "#34d399", 14, 1.0);
+      addFloat(opp.x, opp.y - 0.4, isRally ? "BATTLE RALLY!" : `+${healAmt} HP`, isRally ? "#fb923c" : "#4ade80");
+      return true;
+    }
+    case "pact_of_the_chalice": {
+      sfx.playClip("assets/generated/reaver-sfx/sfx_3a_pact_of_the_chalice.wav", 0.65);
+      const sacrifice = Math.max(1, Math.floor((opp.hp || 100) * 0.08));
+      opp.hp = Math.max(1, opp.hp - sacrifice);
+      opp.pvpDmgTimer = Math.max(opp.pvpDmgTimer || 0, 5.0);
+      opp.hasteTimer = Math.max(opp.hasteTimer || 0, 4.5);
+      spawnRing(opp.x, opp.y, 44, "#fb7185", 0.35);
+      spawnBurst(opp.x, opp.y, "#ef4444", 12, 1.0);
+      addFloat(opp.x, opp.y - 0.45, "BLOOD PACT!", "#fb7185");
+      return true;
+    }
+    case "seal_retribution": {
+      sfx.nova();
+      opp.retributionTimer = 4.0;
+      spawnVfxAnim(opp.x, opp.y, "vfx_shockwave_ring", 2.1 * TILE_SIZE * 1.9, 0.52);
+      spawnRing(opp.x, opp.y, 2.1 * TILE_SIZE, "#ef4444", 0.4);
+      spawnBurst(opp.x, opp.y, "#ef4444", 16, 1.2);
+      if (dist <= 2.3) {
+        applyIncomingPvpHit({ dmg: Math.round(62 * dmgScale), isCrit: false, source: label });
+      }
+      return true;
+    }
+    case "holy_smite": {
+      s.enemyHazards.push({
+        x: p.x, y: p.y, radius: 1.25, timer: 0.45, maxTimer: 0.45,
+        color: "#facc15", kind: "smite", dmg: Math.round(74 * dmgScale), isCrit: Math.random() < 0.25, label,
+      });
+      return true;
+    }
+    case "arrow_volley": {
+      sfx.windVolley();
+      spawnVfxAnim(opp.x + Math.cos(ang) * 0.45, opp.y + Math.sin(ang) * 0.45, "vfx_air_burst", 76, 0.36, { angle: ang });
+      const speed = 13.0;
+      for (const offset of [-0.22, 0, 0.22]) {
+        const a = ang + offset;
+        s.projectiles.push({
+          x: opp.x + Math.cos(a) * 0.4, y: opp.y + Math.sin(a) * 0.4,
+          vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+          radius: 0.24, dmg: Math.round(52 * dmgScale), color: "#38bdf8",
+          isArrow: true, projKind: "arrow_volley", bouncesLeft: 1,
+          life: 0.72, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(52 * dmgScale), isCrit: Math.random() < 0.22, source: label, knockX: Math.cos(a) * 2.2, knockY: Math.sin(a) * 2.2 }),
+        });
+      }
+      return true;
+    }
+    case "thorn_burst": {
+      sfx.windVolley();
+      const speed = 13.8;
+      for (const offset of [-0.34, -0.17, 0, 0.17, 0.34]) {
+        const a = ang + offset;
+        s.projectiles.push({
+          x: opp.x + Math.cos(a) * 0.35, y: opp.y + Math.sin(a) * 0.35,
+          vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+          radius: 0.22, dmg: Math.round(42 * dmgScale), color: "#4ade80",
+          isArrow: true, projKind: "thorn_shot",
+          life: 0.62, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(42 * dmgScale), isCrit: Math.random() < 0.22, source: label, chillDur: 1.6 }),
+        });
+      }
+      return true;
+    }
+    case "piercing_shot": {
+      sfx.pierceShot();
+      spawnVfxAnim(opp.x + Math.cos(ang) * 0.55, opp.y + Math.sin(ang) * 0.55, "vfx_sonic_boom", 88, 0.34, { angle: ang });
+      const speed = 15.0;
+      s.projectiles.push({
+        x: opp.x + Math.cos(ang) * 0.4, y: opp.y + Math.sin(ang) * 0.4,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        radius: 0.28, dmg: Math.round(78 * dmgScale), color: "#facc15",
+        isArrow: true, projKind: "piercing_shot",
+        life: 0.8, isEnemy: true, isPvpVisual: false,
+        onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(78 * dmgScale), isCrit: Math.random() < 0.35, source: label, sunderDur: 3.5 }),
+      });
+      return true;
+    }
+    case "rapid_slash": {
+      sfx.slash();
+      opp.hasteTimer = Math.max(opp.hasteTimer || 0, 1.8);
+      spawnVfxAnim(opp.x, opp.y, "vfx_rapier_flurry", 88, 0.34, { angle: ang, anchorX: 0.12, anchorY: 0.5 });
+      if (dist <= 2.6) {
+        applyIncomingPvpHit({ dmg: Math.round(68 * dmgScale), isCrit: Math.random() < 0.25, source: label, chillDur: 1.2, knockX: Math.cos(ang) * 2.2, knockY: Math.sin(ang) * 2.2 });
+      }
+      return true;
+    }
+    case "vine_snare": {
+      s.enemyHazards.push({
+        x: p.x, y: p.y, radius: 2.2, timer: 0.55, maxTimer: 0.55,
+        color: "#22c55e", kind: "vine_snare", dmg: Math.round(62 * dmgScale), isCrit: false, stunDur: 1.2, label,
+      });
+      return true;
+    }
+    case "sanguine_reap": {
+      const vx = opp.x + Math.cos(ang) * 0.9;
+      const vy = opp.y + Math.sin(ang) * 0.9;
+      const rad = 2.4;
+      sfx.playClip("assets/generated/reaver-sfx/sfx_1a_sanguine_reap.wav", 0.65);
+      spawnVfxAnim(vx, vy, "vfx_reaver_sanguine_reap", rad * TILE_SIZE * 1.4, 0.42, { angle: ang });
+      spawnVfxAnim(vx, vy, "vfx_reaver_blood_vfx1", rad * TILE_SIZE * 1.3, 0.46, { angle: ang, alpha: 0.9 });
+      s.slashes.push({ x: opp.x * TILE_SIZE, y: opp.y * TILE_SIZE, angle: ang, radius: rad * TILE_SIZE * 0.9, sheetKey: "vfx_reaver_slash_3", color: "#ef4444", life: 0.28, maxLife: 0.28 });
+      if (dist <= 2.5) {
+        const reapDmg = Math.round(82 * dmgScale);
+        applyIncomingPvpHit({ dmg: reapDmg, isCrit: Math.random() < 0.28, source: label, knockX: Math.cos(ang) * 2.8, knockY: Math.sin(ang) * 2.8 });
+        opp.hp = Math.min(opp.maxHp || 1000, opp.hp + Math.round(reapDmg * 0.35));
+      }
+      return true;
+    }
+    case "blood_lance": {
+      const sx = opp.x + Math.cos(ang) * 0.4;
+      const sy = opp.y + Math.sin(ang) * 0.4;
+      const speed = 13.0;
+      sfx.playClip("assets/generated/reaver-sfx/sfx_1b_blood_lance.wav", 0.65);
+      spawnVfxAnim(sx, sy, "vfx_reaver_blood_lance", 72, 0.36, { angle: ang });
+      spawnVfxAnim(sx, sy, "vfx_reaver_blood_vfx2", 82, 0.44, { angle: ang, alpha: 0.9 });
+      s.projectiles.push({
+        x: sx, y: sy, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        radius: 0.3, dmg: Math.round(72 * dmgScale), color: "#ef4444",
+        isArrow: true, projKind: "piercing_lance",
+        life: 0.55, isEnemy: true, isPvpVisual: false,
+        onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(72 * dmgScale), isCrit: false, source: label }),
+      });
+      return true;
+    }
+    case "crimson_vortex": {
+      const rad = 2.3;
+      const tx = p.x;
+      const ty = p.y;
+      sfx.playClip("assets/generated/reaver-sfx/sfx_2a_crimson_vortex.wav", 0.65);
+      const vortexW = rad * TILE_SIZE * 0.95;
+      spawnVfxAnim(tx, ty + 0.2, "vfx_bleeding", vortexW * 0.95, 3.0, { anchorX: 0.5, anchorY: 0.88, loops: 4, alpha: 0.92 });
+      spawnVfxAnim(tx, ty + 0.25, "vfx_reaver_crimson_vortex", vortexW, 3.0, {
+        anchorX: 0.5,
+        anchorY: 0.88,
+        loops: 4,
+        filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(1.08) contrast(1.25) drop-shadow(0 0 8px rgba(239,68,68,0.85))",
+      });
+      spawnRing(tx, ty, rad * TILE_SIZE, "#ef4444", 0.4);
+      s.enemyHazards.push({
+        x: tx, y: ty, radius: rad, timer: 0.5, maxTimer: 0.5,
+        pulsesLeft: 4, pulseInterval: 0.55, hideCircle: true,
+        color: "#f43f5e", kind: "crimson_vortex", dmg: Math.round(22 * dmgScale), isCrit: Math.random() < 0.2, label,
+      });
+      return true;
+    }
+    case "sanguine_chains": {
+      const tx = p.x;
+      const ty = p.y;
+      const midX = (opp.x + tx) * 0.5;
+      const midY = (opp.y + ty) * 0.5;
+      const chainPx = Math.max(56, Math.round(Math.hypot(tx - opp.x, ty - opp.y) * TILE_SIZE));
+      sfx.playClip("assets/generated/reaver-sfx/sfx_2b_sanguine_chains.wav", 0.65);
+      spawnVfxAnim(midX, midY, "vfx_reaver_chain_lash", chainPx, 0.36, { angle: ang, alpha: 0.95 });
+      spawnVfxAnim(tx, ty, "vfx_reaver_chain_bind", 2.2 * TILE_SIZE * 1.35, 0.65, { alpha: 0.94 });
+      spawnVfxAnim(tx, ty, "vfx_reaver_sanguine_chains", 2.4 * TILE_SIZE * 1.5, 0.55, { alpha: 0.85 });
+      if (dist <= 4.6) {
+        applyIncomingPvpHit({ dmg: Math.round(68 * dmgScale), isCrit: false, source: label, stunDur: 0.9, knockX: -Math.cos(ang) * 3.0, knockY: -Math.sin(ang) * 3.0 });
+      }
+      return true;
+    }
+    case "hematic_shroud": {
+      opp.tempDefTimer = Math.max(opp.tempDefTimer || 0, 3.6);
+      opp.hasteTimer = Math.max(opp.hasteTimer || 0, 2.4);
+      opp.retributionTimer = Math.max(opp.retributionTimer || 0, 4.0);
+      sfx.playClip("assets/generated/reaver-sfx/sfx_3b_hematic_shroud.wav", 0.65);
+      spawnVfxAnim(opp.x, opp.y, "vfx_reaver_hematic_shroud", 92, 1.1);
+      spawnRing(opp.x, opp.y, 38, "#be123c", 0.36);
+      addFloat(opp.x, opp.y - 0.4, "HEMATIC SHROUD!", "#fb7185");
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 function updatePvpBotAI(dt) {
   const s = runtime.state;
   const opp = s?.pvpOpponent;
@@ -1511,29 +2343,86 @@ function updatePvpBotAI(dt) {
       const hz = s.enemyHazards[i];
       hz.timer -= dt;
       if (hz.timer <= 0) {
-        sfx.nova();
-        spawnBurst(hz.x, hz.y, hz.color || "#c084fc", 18, 1.25);
-        spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, hz.color || "#c084fc", 0.38);
-        if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.radius) {
-          const ang = Math.atan2(p.y - hz.y, p.x - hz.x);
+        if (hz.kind === "meteor") {
+          sfx.ultSlam();
+          const expSize = hz.radius * TILE_SIZE * 1.85;
+          spawnVfxAnim(hz.x, hz.y, "vfx_fire_explosion", expSize, 0.56);
+          spawnGroundDecal(hz.x, hz.y, "vfx_ground_slam_shockwave", hz.radius * TILE_SIZE * 1.5, 0.28, { scaleStart: 0.2, scaleEnd: 1.7 });
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, "#f97316", 0.42);
+          spawnBurst(hz.x, hz.y, "#facc15", 26, 1.5);
+          s.shake = Math.max(s.shake, 11);
+        } else if (hz.kind === "smite") {
+          sfx.smite();
+          spawnBurst(hz.x, hz.y, "#facc15", 18, 1.2);
+          spawnRing(hz.x, hz.y, 38, "#facc15", 0.35);
+          spawnVfxAnim(hz.x, hz.y, "vfx_divine_beam", 72, 0.58, { anchorX: 0.5, anchorY: 0.92 });
+          spawnVfxAnim(hz.x, hz.y, "vfx_holy_nova", 112, 0.55);
+          spawnGroundDecal(hz.x, hz.y, "vfx_holy_ground_impact", 84, 0.65, { scaleStart: 0.72, scaleEnd: 1.08, spin: 0.5 });
+          s.beams.push({ x: hz.x * TILE_SIZE, y: hz.y * TILE_SIZE, color: "#facc15", life: 0.36, maxLife: 0.36 });
+          s.shake = Math.max(s.shake, 4);
+        } else if (hz.kind === "vine_snare") {
+          sfx.nova();
+          spawnVfxAnim(hz.x, hz.y, "vfx_vine_snare", hz.radius * TILE_SIZE * 1.9, 0.95);
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, "#22c55e", 0.4);
+          spawnBurst(hz.x, hz.y, "#4ade80", 16, 1.2);
+        } else if (hz.kind === "skyfall_slam") {
+          opp.leap = null;
+          sfx.ultSlam();
+          sfx.nova();
+          const radPx = hz.radius * TILE_SIZE;
+          spawnRing(hz.x, hz.y, radPx * 0.88, "#ffffff", 0.36, { delay: 0, lineWidth: 3.5 });
+          spawnRing(hz.x, hz.y, radPx * 1.0, "#fde047", 0.44, { delay: 0.07, lineWidth: 3 });
+          spawnRing(hz.x, hz.y, radPx * 1.12, "#f97316", 0.52, { delay: 0.14, lineWidth: 2.8 });
+          spawnGroundDecal(hz.x, hz.y, "vfx_ground_slam_shockwave", radPx * 1.45, 0.24, { scaleStart: 0.1, scaleEnd: 2.0 });
+          spawnGroundDecal(hz.x, hz.y, "vfx_skyfall_impact", radPx * 2.25, 0.8, { scaleStart: 0.72, scaleEnd: 1.12, spin: 0.35 });
+          s.beams.push({ x: hz.x * TILE_SIZE, y: hz.y * TILE_SIZE, color: "#fde047", life: 0.44, maxLife: 0.44 });
+          spawnBurst(hz.x, hz.y, "#f97316", 28, 1.6);
+          s.shake = Math.max(s.shake, 11);
+        } else if (hz.kind === "gravity_well") {
+          sfx.voidRift();
+          spawnVfxAnim(hz.x, hz.y, "vfx_void_rift", hz.radius * TILE_SIZE * 1.9, 0.7);
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, "#c084fc", 0.42);
+          spawnBurst(hz.x, hz.y, "#a855f7", 22, 1.35);
+        } else if (hz.kind === "inferno_pillar") {
+          sfx.nova();
+          spawnVfxAnim(hz.x, hz.y, "vfx_fire_explosion", hz.radius * TILE_SIZE * 1.45, 0.46, { alpha: 0.9 });
+          spawnBurst(hz.x, hz.y, "#fb923c", 14, 1.15);
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, "#ef4444", 0.35);
+        } else if (hz.kind === "crimson_vortex") {
+          spawnBurst(hz.x, hz.y, "#f43f5e", 10, 0.95);
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, "#ef4444", 0.3);
+        } else {
+          sfx.nova();
+          spawnBurst(hz.x, hz.y, hz.color || "#c084fc", 18, 1.25);
+          spawnRing(hz.x, hz.y, hz.radius * TILE_SIZE, hz.color || "#c084fc", 0.38);
+        }
+        if (Math.hypot(p.x - hz.x, p.y - hz.y) <= hz.radius + 0.35) {
+          const knockAng = Math.atan2(p.y - hz.y, p.x - hz.x);
+          const isDotPulse = hz.kind === "inferno_pillar" || hz.kind === "crimson_vortex";
           applyIncomingPvpHit({
             dmg: hz.dmg,
             isCrit: Boolean(hz.isCrit),
             source: hz.label || "Arena Skill",
-            knockX: Math.cos(ang) * 3.2,
-            knockY: Math.sin(ang) * 3.2,
+            knockX: isDotPulse ? 0 : Math.cos(knockAng) * 3.2,
+            knockY: isDotPulse ? 0 : Math.sin(knockAng) * 3.2,
             stunDur: hz.stunDur || 0,
             chillDur: hz.chillDur || 0,
+            noIFrames: isDotPulse,
           });
         }
-        s.enemyHazards.splice(i, 1);
+        if ((hz.pulsesLeft || 0) > 0) {
+          hz.pulsesLeft -= 1;
+          const nextTimer = hz.pulseInterval || 0.55;
+          hz.timer = nextTimer;
+          hz.maxTimer = nextTimer;
+        } else {
+          s.enemyHazards.splice(i, 1);
+        }
       }
     }
   }
 
   const ai = opp.botAi || (opp.botAi = { atkCd: 0.75, skillCd: 2.2, dashCd: 3.4, ultCd: 9.0, strafeDir: 1, strafeTimer: 1.4, animTimer: 0 });
-  opp.stunTimer = Math.max(0, (opp.stunTimer || 0) - dt);
-  opp.frozenTimer = Math.max(0, (opp.frozenTimer || 0) - dt);
   opp.sunderTimer = Math.max(0, (opp.sunderTimer || 0) - dt);
   opp.tempDefTimer = Math.max(0, (opp.tempDefTimer || 0) - dt);
   opp.manaShieldTimer = Math.max(0, (opp.manaShieldTimer || 0) - dt);
@@ -1550,6 +2439,7 @@ function updatePvpBotAI(dt) {
   }
 
   if (opp.stunTimer > 0 || opp.frozenTimer > 0) return;
+  if (s.isPvpSandbox && !s.pvpSandboxBotActive) return;
 
   const diffKey = s.pvpBotDifficulty || "hard";
   const cfg = diffKey === "nightmare"
@@ -1562,6 +2452,11 @@ function updatePvpBotAI(dt) {
   ai.skillCd = Math.max(0, ai.skillCd - dt);
   ai.dashCd = Math.max(0, ai.dashCd - dt);
   ai.ultCd = Math.max(0, ai.ultCd - dt);
+  if (ai.spellCds) {
+    for (const k of Object.keys(ai.spellCds)) {
+      if (ai.spellCds[k] > 0) ai.spellCds[k] = Math.max(0, ai.spellCds[k] - dt);
+    }
+  }
   ai.strafeTimer -= dt;
   if (ai.strafeTimer <= 0) {
     ai.strafeTimer = 1.1 + Math.random() * 1.1;
@@ -1640,136 +2535,294 @@ function updatePvpBotAI(dt) {
 
   const dmgScale = cfg.dmgMult * (opp.pvpDmgTimer > 0 ? 1.25 : 1);
 
-  // Dash / Blink tactical repositioning
+  // Dash / Blink tactical repositioning (matching player dash VFX)
   if (ai.dashCd <= 0 && ((isRanged && dist < 2.6) || (!isRanged && dist > 4.2))) {
     ai.dashCd = (isRanged ? 5.2 : 4.8) * cfg.cdMult;
     const dashDir = isRanged ? -1 : 1;
-    const dashColor = clsId === "mage" ? "#c084fc" : clsId === "ranger" ? "#4ade80" : clsId === "reaver" ? "#f43f5e" : "#facc15";
-    spawnRing(opp.x, opp.y, 34, dashColor, 0.3);
-    spawnBurst(opp.x, opp.y, dashColor, 10, 1.1);
+    const dashAng = dashDir < 0 ? ang + Math.PI : ang;
+    const startX = opp.x;
+    const startY = opp.y;
+    sfx.dash();
+    if (clsId === "mage") {
+      spawnVfxAnim(startX, startY, "vfx_blink_dash", 84, 0.48, { angle: dashAng });
+    } else if (clsId === "reaver") {
+      spawnVfxAnim(startX, startY, "vfx_reaver_new_vfx1_start", 72, 0.36, { alpha: 0.9 });
+      spawnVfxAnim(startX, startY, "vfx_dark_1", 68, 0.42, {
+        filter: "sepia(1) saturate(6) hue-rotate(-38deg) brightness(0.98) contrast(1.12)",
+        alpha: 0.92,
+      });
+    } else if (clsId === "ranger") {
+      spawnVfxAnim(startX, startY, "vfx_air_burst", 76, 0.36, { angle: dashAng });
+    } else {
+      spawnRing(startX, startY, 30, "#facc15", 0.28);
+    }
     for (let step = 0; step < 6; step++) {
+      s.afterimages.push({
+        x: opp.x,
+        y: opp.y,
+        facingLeft: opp.facingLeft,
+        frame: runtime.animFrame,
+        heroClass: opp.heroClass,
+        life: 0.2,
+        maxLife: 0.2,
+      });
+      if (s.afterimages.length > 14) s.afterimages.shift();
       tryMovePvpBot(opp, s.level, Math.cos(ang) * dashDir * 0.42, Math.sin(ang) * dashDir * 0.42);
     }
-    spawnRing(opp.x, opp.y, 36, dashColor, 0.3);
+    if (clsId === "mage") {
+      spawnVfxAnim(opp.x, opp.y, "vfx_shockwave_ring", 96, 0.34, { alpha: 0.7 });
+    } else if (clsId === "gilded") {
+      spawnVfxAnim(opp.x, opp.y, "vfx_shield_bubble", 68, 0.42, { alpha: 0.7 });
+      spawnBurst(opp.x, opp.y, "#facc15", 10, 1.0);
+    }
     if (clsId === "reaver" && Math.hypot(p.x - opp.x, p.y - opp.y) <= 1.8) {
       applyIncomingPvpHit({ dmg: Math.round(36 * dmgScale), isCrit: false, source: "Bloodstep" });
       opp.hp = Math.min(opp.maxHp || 1000, opp.hp + 28);
     }
   }
 
-  // Ultimate ability
-  if (ai.ultCd <= 0 && dist <= 7.2) {
+  // Ultimate ability (uses AI's rolled slot-4 ultimate from opp.loadout)
+  if (ai.ultCd <= 0 && dist <= 7.2 && !opp.ultCharge) {
     ai.ultCd = 11.5 * cfg.cdMult;
     opp.anim = "attack";
-    ai.animTimer = 0.35;
-    if (clsId === "mage") {
-      s.enemyHazards.push({ x: p.x, y: p.y, radius: 2.3, timer: 0.95, maxTimer: 0.95, color: "#f97316", dmg: Math.round(135 * dmgScale), isCrit: true, stunDur: 0.9, label: "Meteor Strike" });
-      addFloat(opp.x, opp.y - 0.55, "METEOR!", "#f97316");
-    } else if (clsId === "gilded") {
-      s.enemyHazards.push({ x: opp.x, y: opp.y, radius: 2.8, timer: 0.9, maxTimer: 0.9, color: "#fde047", dmg: Math.round(140 * dmgScale), isCrit: true, stunDur: 1.0, label: "Divine Cataclysm" });
-      addFloat(opp.x, opp.y - 0.55, "CATACLYSM!", "#fde047");
-    } else if (clsId === "ranger") {
-      s.enemyHazards.push({ x: p.x, y: p.y, radius: 2.4, timer: 0.85, maxTimer: 0.85, color: "#4ade80", dmg: Math.round(125 * dmgScale), isCrit: true, chillDur: 2.2, label: "Arrow Storm" });
-      addFloat(opp.x, opp.y - 0.55, "ARROW STORM!", "#4ade80");
-    } else {
-      s.enemyHazards.push({ x: opp.x, y: opp.y, radius: 2.9, timer: 0.95, maxTimer: 0.95, color: "#f43f5e", dmg: Math.round(145 * dmgScale), isCrit: true, stunDur: 0.9, label: "Crimson Eclipse" });
-      addFloat(opp.x, opp.y - 0.55, "CRIMSON ECLIPSE!", "#f43f5e");
-    }
+    ai.animTimer = 0.45;
+    const defaultUlt = CLASS_DEFAULT_LOADOUTS[clsId]?.[3] || "sacred_tempest";
+    const ultId = opp.loadout?.[3] || defaultUlt;
+    castBotUltimateById(ultId, s, opp, p, ang, dmgScale);
     return;
   }
 
-  // Signature Skill rotation
-  if (ai.skillCd <= 0 && dist <= (isRanged ? 8.0 : 4.2)) {
-    ai.skillCd = 3.6 * cfg.cdMult;
-    opp.anim = "attack";
-    ai.animTimer = 0.28;
-    if (clsId === "mage") {
-      if (dist <= 2.4) {
-        spawnRing(opp.x, opp.y, 78, "#38bdf8", 0.35);
-        applyIncomingPvpHit({ dmg: Math.round(68 * dmgScale), isCrit: false, source: "Frost Nova", chillDur: 2.0, knockX: Math.cos(ang) * 4, knockY: Math.sin(ang) * 4 });
-      } else {
-        opp.manaShieldTimer = Math.max(opp.manaShieldTimer || 0, 3.2);
-        spawnRing(opp.x, opp.y, 44, "#a855f7", 0.35);
-        s.projectiles.push({
-          x: opp.x, y: opp.y, vx: Math.cos(ang) * 9.5, vy: Math.sin(ang) * 9.5,
-          radius: 0.32, dmg: Math.round(78 * dmgScale), color: "#c084fc", projKind: "arcane_orb",
-          life: 1.0, isEnemy: true, isPvpVisual: false,
-          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(78 * dmgScale), isCrit: Math.random() < 0.25, source: "Arcane Bolt", knockX: Math.cos(ang) * 2.5, knockY: Math.sin(ang) * 2.5 }),
-        });
-      }
-    } else if (clsId === "gilded") {
-      if (opp.hp < (opp.maxHp || 1000) * 0.55 && opp.tempDefTimer <= 0) {
-        opp.tempDefTimer = 3.4;
-        spawnRing(opp.x, opp.y, 44, "#facc15", 0.35);
-        addFloat(opp.x, opp.y - 0.5, "AEGIS GUARD!", "#facc15");
-      } else {
-        spawnRing(opp.x, opp.y, 68, "#fde047", 0.35);
-        s.projectiles.push({
-          x: opp.x, y: opp.y, vx: Math.cos(ang) * 9.2, vy: Math.sin(ang) * 9.2,
-          radius: 0.36, dmg: Math.round(74 * dmgScale), color: "#fde047", projKind: "holy_lance",
-          life: 0.85, isEnemy: true, isPvpVisual: false,
-          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(74 * dmgScale), isCrit: Math.random() < 0.25, source: "Radiant Cleave", knockX: Math.cos(ang) * 3.5, knockY: Math.sin(ang) * 3.5 }),
-        });
-      }
-    } else if (clsId === "ranger") {
-      for (const spread of [-0.16, 0, 0.16]) {
-        const a = ang + spread;
-        s.projectiles.push({
-          x: opp.x, y: opp.y, vx: Math.cos(a) * 11.2, vy: Math.sin(a) * 11.2,
-          radius: 0.24, dmg: Math.round(48 * dmgScale), color: "#4ade80", projKind: "thorn_shot",
-          life: 0.95, isEnemy: true, isPvpVisual: false,
-          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(48 * dmgScale), isCrit: Math.random() < 0.25, source: "Thorn Salvo", chillDur: 1.2 }),
-        });
-      }
-    } else {
-      if (dist <= 2.35) {
-        spawnRing(opp.x, opp.y, 68, "#f43f5e", 0.35);
-        spawnBurst(opp.x, opp.y, "#f43f5e", 14, 1.2);
-        const reapDmg = Math.round(82 * dmgScale);
-        applyIncomingPvpHit({ dmg: reapDmg, isCrit: Math.random() < 0.28, source: "Sanguine Reap", knockX: Math.cos(ang) * 2.8, knockY: Math.sin(ang) * 2.8 });
-        opp.hp = Math.min(opp.maxHp || 1000, opp.hp + Math.round(reapDmg * 0.35));
-      } else {
-        s.projectiles.push({
-          x: opp.x, y: opp.y, vx: Math.cos(ang) * 10.2, vy: Math.sin(ang) * 10.2,
-          radius: 0.28, dmg: Math.round(72 * dmgScale), color: "#fb7185", projKind: "blood_wave",
-          life: 0.85, isEnemy: true, isPvpVisual: false,
-          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(72 * dmgScale), isCrit: false, source: "Blood Lance" }),
-        });
+  // Signature Skill rotation (uses AI's rolled 3 active skills from opp.loadout with real per-skill cooldowns)
+  if (ai.skillCd <= 0 && dist <= (isRanged ? 8.0 : 4.2) && !opp.radiantCharge && !opp.ultCharge) {
+    if (!ai.spellCds) ai.spellCds = {};
+    const kit = Array.isArray(opp.loadout) && opp.loadout.length >= 3
+      ? opp.loadout.slice(0, 3)
+      : (CLASS_DEFAULT_LOADOUTS[clsId] || DEFAULT_LOADOUT).slice(0, 3);
+    const isSpellReady = (id) => (ai.spellCds[id] || 0) <= 0
+      && !(id === "mana_shield" && opp.manaShieldTimer > 0)
+      && !(id === "iron_bastion" && opp.tempDefTimer > 0);
+    const lowHp = opp.hp < (opp.maxHp || 1000) * 0.6;
+    let pickedId = lowHp ? kit.find((id) => BOT_BUFF_SPELLS.has(id) && isSpellReady(id)) : null;
+    if (!pickedId) {
+      for (let step = 1; step <= kit.length; step++) {
+        const idx = ((ai.skillIdx || 0) + step) % Math.max(1, kit.length);
+        const cand = kit[idx];
+        if (!isSpellReady(cand)) continue;
+        if (BOT_BUFF_SPELLS.has(cand) && opp.hp > (opp.maxHp || 1000) * 0.85) continue;
+        ai.skillIdx = idx;
+        pickedId = cand;
+        break;
       }
     }
-    return;
+    if (pickedId) {
+      const sp = SPELLS.find((x) => x.id === pickedId);
+      const rankCd = sp?.cooldowns?.[Math.min(1, (sp.cooldowns?.length || 1) - 1)] || 7.0;
+      ai.spellCds[pickedId] = rankCd * cfg.cdMult;
+      ai.skillCd = 3.6 * cfg.cdMult;
+      opp.anim = "attack";
+      ai.animTimer = 0.28;
+      castBotSkillById(pickedId, s, opp, p, dist, ang, dmgScale);
+      return;
+    }
   }
 
-  // Basic Attack
+  // Basic Attack (matching hero weapon slashes & projectiles)
   if (ai.atkCd <= 0) {
     if (!isRanged && dist <= 2.05) {
       ai.atkCd = 0.72 * cfg.cdMult;
       opp.anim = "attack";
       ai.animTimer = 0.24;
-      s.slashes.push({ x: opp.x * TILE_SIZE, y: opp.y * TILE_SIZE, angle: ang, range: 48, color: clsId === "reaver" ? "#f43f5e" : "#fde047", life: 0.16, maxLife: 0.16 });
+      opp._slashFlip = !opp._slashFlip;
+      opp._comboCount = ((opp._comboCount || 0) + 1) % 3;
+      const slashVariant = clsId === "gilded" && opp._comboCount === 2 ? "steel_cyan" : "gold";
+      const slashSheetKey = clsId === "reaver"
+        ? (opp._comboCount === 0 ? "vfx_reaver_slash_3" : opp._comboCount === 1 ? "vfx_reaver_slash_2" : "vfx_reaver_slash_1")
+        : (opp._comboCount === 2 ? "vfx_sword_combo" : "vfx_quickdraw_slash");
+      const slashColor = clsId === "reaver"
+        ? (opp._comboCount === 0 ? "#ef4444" : "#f43f5e")
+        : (slashVariant === "steel_cyan" ? "#38bdf8" : "#fde047");
+      const slashLife = slashSheetKey === "vfx_sword_combo" ? 0.25 : 0.21;
+      sfx.slash();
+      s.slashes.push({
+        x: opp.x * TILE_SIZE,
+        y: opp.y * TILE_SIZE,
+        angle: ang,
+        radius: clsId === "reaver" && opp._comboCount === 0 ? 46 : 38,
+        variant: slashVariant,
+        sheetKey: slashSheetKey,
+        flipY: Boolean(opp._slashFlip),
+        color: slashColor,
+        life: slashLife,
+        maxLife: slashLife,
+      });
       const isCrit = Math.random() < 0.24;
       const base = Math.round((clsId === "reaver" ? 44 : 46) * (isCrit ? 1.45 : 1) * dmgScale);
       applyIncomingPvpHit({ dmg: base, isCrit, source: clsId === "reaver" ? "Blood Scythe" : "Gilded Blade", knockX: Math.cos(ang) * 2.6, knockY: Math.sin(ang) * 2.6 });
+      if (clsId === "reaver" && opp._comboCount === 0) {
+        const waveSpeed = 13.5;
+        const wx = opp.x + Math.cos(ang) * 0.55;
+        const wy = opp.y + Math.sin(ang) * 0.55;
+        spawnVfxAnim(wx, wy, "vfx_reaver_slash_3", 84, 0.34, {
+          angle: ang,
+          filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)",
+        });
+        spawnRing(wx, wy, 42, "#ef4444", 0.28);
+        s.projectiles.push({
+          x: wx, y: wy, vx: Math.cos(ang) * waveSpeed, vy: Math.sin(ang) * waveSpeed,
+          radius: 0.45, color: "#ef4444", isArrow: true, projKind: "blood_wave",
+          life: 0.42, isEnemy: true, isPvpVisual: false,
+          onPvpHit: () => applyIncomingPvpHit({ dmg: Math.round(38 * dmgScale), isCrit: false, source: "Sanguine Wave" }),
+        });
+      }
     } else if (isRanged && dist <= 8.5) {
       ai.atkCd = 0.78 * cfg.cdMult;
       opp.anim = "attack";
       ai.animTimer = 0.22;
+      opp._shotCount = (opp._shotCount || 0) + 1;
+      const isThird = opp._shotCount % 3 === 0;
       const isCrit = Math.random() < 0.24;
-      const base = Math.round((clsId === "mage" ? 38 : 36) * (isCrit ? 1.45 : 1) * dmgScale);
+      const base = Math.round((clsId === "mage" ? 38 : 36) * (isThird ? 1.2 : 1) * (isCrit ? 1.45 : 1) * dmgScale);
+      const speed = clsId === "ranger" ? (isThird ? 14.5 : 13.0) : 12.0;
+      if (clsId === "ranger") sfx.arrow();
+      else sfx.magicOrb();
       s.projectiles.push({
-        x: opp.x, y: opp.y, vx: Math.cos(ang) * 10.5, vy: Math.sin(ang) * 10.5,
-        radius: 0.24, dmg: base, color: clsId === "mage" ? "#c084fc" : "#86efac",
-        projKind: clsId === "mage" ? "arcane_orb" : "thorn_shot",
-        life: 0.95, isEnemy: true, isPvpVisual: false,
-        onPvpHit: () => applyIncomingPvpHit({ dmg: base, isCrit, source: clsId === "mage" ? "Arcane Orb" : "Sylvan Arrow" }),
+        x: opp.x + Math.cos(ang) * 0.42, y: opp.y + Math.sin(ang) * 0.42,
+        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+        radius: clsId === "ranger" ? 0.22 : (isThird ? 0.32 : 0.26),
+        dmg: base,
+        color: clsId === "mage" ? (isThird ? "#c084fc" : "#38bdf8") : (isThird ? "#4ade80" : "#fde047"),
+        isArrow: clsId === "ranger",
+        isMagicOrb: clsId === "mage",
+        projKind: clsId === "mage" ? (isThird ? "arcane_orb" : "magic_missile") : (isThird ? "piercing_shot" : "arrow"),
+        pierce: isThird,
+        hitIds: isThird ? new Set() : null,
+        life: 0.92, isEnemy: true, isPvpVisual: false,
+        onPvpHit: () => applyIncomingPvpHit({ dmg: base, isCrit, source: clsId === "mage" ? (isThird ? "Arcane Resonance" : "Frost Bolt") : (isThird ? "Keen Quiver" : "Sylvan Arrow") }),
       });
     }
   }
 }
 
+function detonateBotUltCharge(opp, uc, s) {
+  const radius = uc.radius || 2.8;
+  const radPx = radius * TILE_SIZE;
+  const lp = s.player;
+  if (uc.isEclipse) {
+    s.shake = Math.max(s.shake || 0, 12);
+    sfx.ultSlam();
+    spawnRing(opp.x, opp.y, radPx, "#f43f5e", 0.45, { lineWidth: 2.4 });
+    spawnRing(opp.x, opp.y, radPx * 1.15, "#be123c", 0.5, { delay: 0.06, lineWidth: 1.8 });
+    spawnVfxAnim(opp.x, opp.y, "vfx_bat_swarm", radPx * 1.75, 0.65, { anchorX: 0.5, anchorY: 0.82, alpha: 0.95 });
+    spawnBurst(opp.x, opp.y, "#f43f5e", 24, 1.35);
+  } else {
+    s.shake = Math.max(s.shake || 0, 14);
+    sfx.divineSlam();
+    spawnGroundDecal(opp.x, opp.y, "scorch", radPx * 0.85, 2.4);
+    spawnRing(opp.x, opp.y, radPx * 0.95, "#ffffff", 0.34, { delay: 0, lineWidth: 2.0 });
+    spawnRing(opp.x, opp.y, radPx * 1.12, "#fde047", 0.44, { delay: 0.08, lineWidth: 1.8 });
+    spawnVfxAnim(opp.x, opp.y, "vfx_ground_slam_shockwave", radPx * 2.05, 0.56, { alpha: 0.88 });
+    spawnVfxAnim(opp.x, opp.y, "vfx_holy_ground_impact", radPx * 1.85, 0.62, { alpha: 0.9 });
+    spawnVfxAnim(opp.x, opp.y, "vfx_divine_beam", radPx * 1.35, 0.68, { anchorX: 0.5, anchorY: 0.92, alpha: 0.85 });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      spawnVfxAnim(opp.x + Math.cos(a) * radius * 0.62, opp.y + Math.sin(a) * radius * 0.62, "vfx_holy_impact", 64, 0.48, { alpha: 0.85 });
+    }
+    spawnBurst(opp.x, opp.y, "#fde047", 14, 1.25);
+  }
+  if (lp && lp.hp > 0 && !s.pvpRoundEnded) {
+    const dx = lp.x - opp.x;
+    const dy = lp.y - opp.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= radius + 0.35) {
+      const nx = dist > 0.01 ? dx / dist : 0;
+      const ny = dist > 0.01 ? dy / dist : 0;
+      applyIncomingPvpHit({
+        dmg: uc.dmg || 135,
+        isCrit: true,
+        source: uc.label || (uc.isEclipse ? "Crimson Eclipse" : "Divine Cataclysm"),
+        knockX: nx * 4.5,
+        knockY: ny * 4.5,
+        stunDur: uc.stunDur || 1.0,
+      });
+    }
+  }
+}
+
+function detonateBotRadiantCharge(opp, rc, s) {
+  const dirX = Math.cos(rc.angle || 0);
+  const dirY = Math.sin(rc.angle || 0);
+  const waveSpeed = 10.8;
+  const waveRange = 6.5;
+  sfx.slash();
+  sfx.nova();
+  s.shake = Math.max(s.shake || 0, 5.5);
+  s.slashes.push({
+    x: (opp.x + dirX * 0.45) * TILE_SIZE,
+    y: (opp.y + dirY * 0.45) * TILE_SIZE,
+    angle: rc.angle || 0,
+    radius: 44,
+    variant: "gold",
+    color: "#fb923c",
+    life: 0.24,
+    maxLife: 0.24,
+  });
+  spawnBurst(opp.x + dirX * 0.5, opp.y + dirY * 0.5, "#fb923c", 16, 1.2);
+  spawnRing(opp.x, opp.y, 38, "#fde047", 0.28);
+  spawnVfxAnim(opp.x + dirX * 0.45, opp.y + dirY * 0.45, "vfx_greatsword_sweep", 104, 0.38, { angle: rc.angle || 0 });
+  s.projectiles.push({
+    x: opp.x + dirX * 0.65,
+    y: opp.y + dirY * 0.65,
+    vx: dirX * waveSpeed,
+    vy: dirY * waveSpeed,
+    dmg: rc.dmg || 74,
+    color: "#fb923c",
+    radius: 0.95,
+    life: waveRange / waveSpeed,
+    maxLife: waveRange / waveSpeed,
+    isEnemy: true,
+    isPvpVisual: false,
+    isSlashWave: true,
+    pierce: true,
+    hitIds: new Set(),
+    onPvpHit: () => applyIncomingPvpHit({
+      dmg: rc.dmg || 74,
+      isCrit: Math.random() < 0.25,
+      source: "Radiant Cleave",
+      knockX: dirX * 3.5,
+      knockY: dirY * 3.5,
+      sunderDur: 5.0,
+    }),
+  });
+}
+
 export function updatePvpFrame(dt) {
   const s = runtime.state;
   if (!s?.isPvp) return;
+
+  if (s.isPvpSandbox) {
+    s.pvpRoundTimer = 999;
+    const now = performance.now();
+    const dps = s.pvpSandboxDps;
+    if (dps && dps.lastAt > 0 && now - dps.lastAt > 4500) {
+      dps.total = 0;
+      dps.startAt = 0;
+      dps.lastAt = 0;
+      runtime.uiDirty = true;
+    }
+    const oppRef = s.pvpOpponent;
+    if (oppRef && oppRef.hp < (oppRef.maxHp || 1000) && (!dps?.lastAt || now - dps.lastAt > 2500)) {
+      oppRef.hp = Math.min(oppRef.maxHp || 1000, oppRef.hp + (oppRef.maxHp || 1000) * dt * 0.9);
+      runtime.uiDirty = true;
+    }
+  }
+
+  if (s.isPvpBot && s.pvpRoundEnded && !s.runEnded && s.pvpBotNextRoundAt && performance.now() >= s.pvpBotNextRoundAt) {
+    s.pvpBotNextRoundAt = 0;
+    if (s.pvpRoom) {
+      startPvpRound(s.pvpRoom, 0);
+      return;
+    }
+  }
 
   if (!s.pvpRoundEnded && !s.runEnded && s.player && s.player.hp <= 0) {
     notifyLocalPvpDefeat();
@@ -1821,6 +2874,67 @@ export function updatePvpFrame(dt) {
     if (opp.sunderTimer > 0) opp.sunderTimer = Math.max(0, opp.sunderTimer - dt);
     if (opp.frozenTimer > 0) opp.frozenTimer = Math.max(0, opp.frozenTimer - dt);
     if (opp.stunTimer > 0) opp.stunTimer = Math.max(0, opp.stunTimer - dt);
+    if (s.isPvpBot && ((opp.stunTimer || 0) > 0 || (opp.frozenTimer || 0) > 0)) {
+      if (opp.ultCharge || opp.radiantCharge || opp.valiantCharge) {
+        opp.ultCharge = null;
+        opp.radiantCharge = null;
+        opp.valiantCharge = null;
+        addFloat(opp.x, opp.y - 0.55, "INTERRUPTED!", "#fde047");
+      }
+    }
+    if (opp.leafTempest && typeof opp.leafTempest === "object") {
+      const lt = opp.leafTempest;
+      lt.timer = Math.max(0, lt.timer - dt);
+      lt.tickTimer -= dt;
+      if (lt.tickTimer <= 0 && !s.pvpRoundEnded) {
+        lt.tickTimer = lt.tickInterval || 0.35;
+        sfx.slash();
+        spawnVfxAnim(opp.x, opp.y, "vfx_leaf_storm", lt.radius * TILE_SIZE * 1.9, 0.42);
+        spawnRing(opp.x, opp.y, lt.radius * TILE_SIZE, "rgba(52, 211, 153, 0.7)", 0.25);
+        const lp = s.player;
+        if (lt.isBotAttack && lp && lp.hp > 0 && Math.hypot(lp.x - opp.x, lp.y - opp.y) <= lt.radius + 0.35) {
+          applyIncomingPvpHit({ dmg: lt.dmg || 36, isCrit: Math.random() < 0.2, source: lt.label || "Emerald Tempest", chillDur: 1.0, noIFrames: true });
+        }
+      }
+      if (lt.timer <= 0) opp.leafTempest = null;
+    }
+    if (opp.feastWarlock && typeof opp.feastWarlock === "object") {
+      const fw = opp.feastWarlock;
+      fw.timer = Math.max(0, fw.timer - dt);
+      fw.tickTimer -= dt;
+      if (fw.tickTimer <= 0 && !s.pvpRoundEnded) {
+        fw.tickTimer = fw.tickInterval || 0.45;
+        sfx.slash();
+        spawnVfxAnim(opp.x, opp.y, "vfx_reaver_hw_7", fw.radius * TILE_SIZE * 1.5, 0.45, { filter: "sepia(1) saturate(6) hue-rotate(-38deg) brightness(1.0) contrast(1.12)", alpha: 0.85 });
+        spawnRing(opp.x, opp.y, fw.radius * TILE_SIZE, "rgba(244, 63, 94, 0.78)", 0.25);
+        spawnBurst(opp.x, opp.y, "#ef4444", 10, 1.05);
+        const lp = s.player;
+        if (fw.isBotAttack && lp && lp.hp > 0 && Math.hypot(lp.x - opp.x, lp.y - opp.y) <= fw.radius + 0.35) {
+          applyIncomingPvpHit({ dmg: fw.dmg || 34, isCrit: Math.random() < 0.2, source: fw.label || "Feast of the Warlock", noIFrames: true });
+          opp.hp = Math.min(opp.maxHp || 1000, opp.hp + 14);
+        }
+      }
+      if (fw.timer <= 0) opp.feastWarlock = null;
+    }
+    if (opp.stormField && typeof opp.stormField === "object") {
+      const sf = opp.stormField;
+      sf.timer = Math.max(0, sf.timer - dt);
+      sf.tickTimer -= dt;
+      const totalDur = Math.max(0.1, sf.duration || 3.6);
+      const progress = Math.max(0, Math.min(1, 1 - sf.timer / totalDur));
+      const baseR = sf.baseRadius || 2.1;
+      const maxR = sf.maxRadius || 3.6;
+      sf.radius = baseR + (maxR - baseR) * progress;
+      if (sf.tickTimer <= 0 && !s.pvpRoundEnded) {
+        sf.tickTimer = sf.tickInterval || 0.6;
+        spawnStormFieldPulseVfx(s, opp, sf.radius, 0.62, true);
+        const lp = s.player;
+        if (sf.isBotAttack && lp && lp.hp > 0 && Math.hypot(lp.x - opp.x, lp.y - opp.y) <= sf.radius + 0.35) {
+          applyIncomingPvpHit({ dmg: sf.dmg || 34, isCrit: Math.random() < 0.2, source: sf.label || "Tempest Field" });
+        }
+      }
+      if (sf.timer <= 0) opp.stormField = null;
+    }
     if (opp.ultCharge) {
       opp.ultCharge.timer = Math.max(0, opp.ultCharge.timer - dt);
       const lp = s.player;
@@ -1836,11 +2950,34 @@ export function updatePvpFrame(dt) {
           }
         }
       }
-      if (opp.ultCharge.timer <= 0) opp.ultCharge = null;
+      if (opp.ultCharge.timer <= 0) {
+        const uc = opp.ultCharge;
+        opp.ultCharge = null;
+        if (uc.isBotAttack && !s.pvpRoundEnded) detonateBotUltCharge(opp, uc, s);
+      }
     }
     if (opp.radiantCharge) {
-      opp.radiantCharge.timer = Math.max(0, opp.radiantCharge.timer - dt);
-      if (opp.radiantCharge.timer <= 0) opp.radiantCharge = null;
+      const rc = opp.radiantCharge;
+      rc.timer = Math.max(0, rc.timer - dt);
+      if (rc.isBotAttack && s.player && rc.timer > 0) {
+        rc.angle = Math.atan2(s.player.y - opp.y, s.player.x - opp.x);
+        opp.aimAngle = rc.angle;
+        opp.facingLeft = Math.cos(rc.angle) < 0;
+        if (Math.random() < 0.7) {
+          const ang = rc.angle + (Math.random() - 0.5) * 1.4;
+          const distPx = 18 + Math.random() * 20;
+          spawnTrail(
+            opp.x * TILE_SIZE + Math.cos(ang) * distPx,
+            opp.y * TILE_SIZE + Math.sin(ang) * distPx,
+            Math.random() < 0.55 ? "#fb923c" : "#fde047",
+            { vx: -Math.cos(ang) * 26, vy: -Math.sin(ang) * 26, size: 3, life: 0.22 }
+          );
+        }
+      }
+      if (rc.timer <= 0) {
+        opp.radiantCharge = null;
+        if (rc.isBotAttack && !s.pvpRoundEnded) detonateBotRadiantCharge(opp, rc, s);
+      }
     }
     if (opp.valiantCharge) {
       opp.valiantCharge.timer = Math.max(0, opp.valiantCharge.timer - dt);
@@ -2106,6 +3243,7 @@ export function sendPvpHit(payload) {
     s.pvpStats.damageDealt = (s.pvpStats.damageDealt || 0) + Math.max(0, Math.round(payload?.dmg || 0));
     s.pvpStats.hitsLanded = (s.pvpStats.hitsLanded || 0) + 1;
     if (payload?.isCrit) s.pvpStats.critsLanded = (s.pvpStats.critsLanded || 0) + 1;
+    if (payload?.isSkill) s.pvpStats.skillsHit = (s.pvpStats.skillsHit || 0) + 1;
   }
   if (s.isPvpBot) {
     const opp = s.pvpOpponent;
@@ -2114,20 +3252,61 @@ export function sendPvpHit(payload) {
     if ((opp.tempDefTimer || 0) > 0) dmg = Math.max(1, Math.round(dmg * 0.72));
     if ((opp.manaShieldTimer || 0) > 0) dmg = Math.max(1, Math.round(dmg * 0.68));
     opp.hp = Math.max(0, opp.hp - dmg);
+    if (s.isPvpSandbox && s.pvpSandboxDps) {
+      const now = performance.now();
+      if (!s.pvpSandboxDps.startAt) s.pvpSandboxDps.startAt = now;
+      s.pvpSandboxDps.lastHit = dmg;
+      s.pvpSandboxDps.total += dmg;
+      s.pvpSandboxDps.lastAt = now;
+      runtime.uiDirty = true;
+    }
     opp.hurtTimer = 0.18;
     opp.kbX = (opp.kbX || 0) + (Number(payload?.knockX) || 0) * 0.55;
     opp.kbY = (opp.kbY || 0) + (Number(payload?.knockY) || 0) * 0.55;
     if (payload?.stunDur) opp.stunTimer = Math.max(opp.stunTimer || 0, Number(payload.stunDur));
-    if (payload?.freezeDur) opp.frozenTimer = Math.max(opp.frozenTimer || 0, Number(payload.freezeDur));
+    if (payload?.freezeDur) {
+      opp.frozenTimer = Math.max(opp.frozenTimer || 0, Number(payload.freezeDur));
+      opp.frozenMaxTimer = Math.max(opp.frozenMaxTimer || 0, opp.frozenTimer);
+    }
     if (payload?.chillDur) opp.chilled = Math.max(opp.chilled || 0, Number(payload.chillDur));
     if (payload?.sunderDur) opp.sunderTimer = Math.max(opp.sunderTimer || 0, Number(payload.sunderDur));
     if (opp.hp <= 0 && !s.pvpRoundEnded) {
-      finishBotPvpRound(s.pvpMySlot, "ko");
+      if (s.isPvpSandbox) {
+        opp.hp = opp.maxHp || 1000;
+        addFloat(opp.x, opp.y - 0.55, "DUMMY RESET!", "#38bdf8");
+      } else {
+        finishBotPvpRound(s.pvpMySlot, "ko");
+      }
     }
     return;
   }
   if (!pvpNet.connected) return;
   pvpNet.send({ type: "pvp_hit", round: s.pvpRound || 1, ...payload });
+}
+
+export function spawnStormFieldPulseVfx(s, entity, radius, duration = 0.62, playZapSfx = true) {
+  if (!s || !entity) return;
+  if (playZapSfx) sfx.zap?.() || sfx.slash();
+  spawnVfxAnim(entity.x, entity.y, "vfx_storm_field", radius * TILE_SIZE * 1.9, duration, {
+    followTarget: entity,
+    anchorX: 0.5,
+    anchorY: 0.54,
+  });
+  spawnRing(entity.x, entity.y, radius * TILE_SIZE, "rgba(56, 189, 248, 0.72)", 0.35);
+  if (!s.electricMarks) s.electricMarks = [];
+  if (s.electricMarks.length >= 16) s.electricMarks.splice(0, s.electricMarks.length - 14);
+  for (let m = 0; m < 2; m++) {
+    const ang = Math.random() * Math.PI * 2;
+    const distOff = Math.random() * radius * 0.65;
+    s.electricMarks.push({
+      x: entity.x + Math.cos(ang) * distOff,
+      y: entity.y + Math.sin(ang) * distOff,
+      radius: 0.35 + Math.random() * 0.35,
+      life: 2.4,
+      maxLife: 2.4,
+      seed: Math.random() * 100,
+    });
+  }
 }
 
 function applyRemoteOpponentSync(msg) {
@@ -2214,9 +3393,20 @@ function applyRemoteOpponentAction(msg) {
       anchorX: act.anchorX ?? 0.5,
       anchorY: act.anchorY ?? 0.5,
       loops: act.loops || 1,
+      ...(act.scaleStart !== undefined ? { scaleStart: act.scaleStart } : {}),
+      ...(act.scaleEnd !== undefined ? { scaleEnd: act.scaleEnd } : {}),
+      ...(act.alpha !== undefined ? { alpha: act.alpha } : {}),
+      ...(act.filter ? { filter: act.filter } : {}),
+      ...(act.offsetX !== undefined ? { offsetX: act.offsetX } : {}),
+      ...(act.offsetY !== undefined ? { offsetY: act.offsetY } : {}),
+      ...(act.followOpp && opp ? { followTarget: opp } : {}),
     };
     spawnVfxAnim(act.x, act.y, act.sheetKey, act.sizePx || 88, act.duration ?? act.dur ?? 0.45, opts);
-    if (act.sfx && typeof sfx[act.sfx] === "function") sfx[act.sfx]();
+    if (act.retribution && opp) opp.retributionTimer = 1;
+    if (act.clip) sfx.playClip(act.clip, act.clipVol ?? 0.65);
+    else if (act.sfx && typeof sfx[act.sfx] === "function") sfx[act.sfx]();
+  } else if (act.kind === "storm_pulse" && opp) {
+    spawnStormFieldPulseVfx(s, opp, act.radius || 2.1, act.duration ?? 0.62, true);
   } else if (act.kind === "pyro_beam") {
     if (opp) {
       spawnVfxAnim(opp.x, opp.y, "vfx_pyro_beam", act.sizePx || 128, act.duration || 2.0, {
@@ -2233,7 +3423,12 @@ function applyRemoteOpponentAction(msg) {
   } else if (act.kind === "ring") {
     spawnRing(act.x, act.y, act.radPx || 40, act.color || "#facc15", act.dur || 0.35, act.opts || {});
     spawnBurst(act.x, act.y, act.color || "#facc15", act.burstCount ?? 14, act.burstSpeed ?? 1.2);
-    if (act.sfx && typeof sfx[act.sfx] === "function") sfx[act.sfx]();
+    if (act.manaShield && opp) {
+      opp.manaShieldTimer = 1;
+      opp.tempDefTimer = 1;
+    }
+    if (act.clip) sfx.playClip(act.clip, act.clipVol ?? 0.65);
+    else if (act.sfx && typeof sfx[act.sfx] === "function") sfx[act.sfx]();
     if (act.floatText) addFloat(act.x, act.y - 0.4, act.floatText, act.floatColor || act.color || "#fde047");
   } else if (act.kind === "beam") {
     s.beams.push({
@@ -2292,19 +3487,37 @@ function applyRemoteOpponentAction(msg) {
     spawnRing(act.x, act.y, rad * TILE_SIZE, "#facc15", 0.4);
     addFloat(act.x, act.y - 0.5, "ARROW STORM!", "#fde047");
   } else if (act.kind === "ult_charge" && opp) {
-    sfx.ultLeap();
-    opp.ultCharge = { timer: act.duration || 1.2, duration: act.duration || 1.2, radius: act.radius || 2.8 };
-    addFloat(opp.x, opp.y - 0.5, "CHARGING...", "#fde047");
+    if (act.clip) sfx.playClip(act.clip, act.clipVol ?? 0.72);
+    else if (act.sfx === "divineCharge") sfx.divineCharge(act.duration || 1.05);
+    else sfx.ultLeap();
+    opp.ultCharge = {
+      timer: act.duration || 1.2,
+      duration: act.duration || 1.2,
+      radius: act.radius || 2.8,
+      isEclipse: Boolean(act.isEclipse),
+    };
+    addFloat(
+      opp.x,
+      opp.y - 0.5,
+      act.isEclipse ? "CRIMSON ECLIPSE!" : "CHARGING...",
+      act.isEclipse ? "#fb7185" : "#fde047"
+    );
   } else if (act.kind === "ult_slam") {
     if (opp) opp.ultCharge = null;
-    sfx.ultSlam();
-    const radPx = (act.radius || 2.8) * TILE_SIZE;
+    sfx.divineSlam();
+    const radTiles = act.radius || 2.8;
+    const radPx = radTiles * TILE_SIZE;
     spawnBurst(act.x, act.y, "#fbbf24", 30, 1.55);
     spawnBurst(act.x, act.y, "#ffffff", 16, 1.25);
     spawnRing(act.x, act.y, radPx, "#fbbf24", 0.45);
     spawnRing(act.x, act.y, radPx * 0.6, "#ffffff", 0.3);
     spawnGroundDecal(act.x, act.y, "vfx_holy_ground_impact", radPx * 2.15, 0.9, { scaleStart: 0.72, scaleEnd: 1.08, spin: 0.35 });
     spawnGroundDecal(act.x, act.y, "vfx_ground_slam_shockwave", radPx * 1.45, 0.24, { scaleStart: 0.15, scaleEnd: 1.85 });
+    spawnVfxAnim(act.x, act.y, "vfx_divine_beam", radPx * 1.35, 0.68, { anchorX: 0.5, anchorY: 0.92, alpha: 0.85 });
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+      spawnVfxAnim(act.x + Math.cos(a) * radTiles * 0.62, act.y + Math.sin(a) * radTiles * 0.62, "vfx_holy_impact", 64, 0.48, { alpha: 0.85 });
+    }
     s.beams.push({ x: act.x * TILE_SIZE, y: act.y * TILE_SIZE, color: "#fde047", life: 0.42, maxLife: 0.42 });
   } else if (act.kind === "radiant_charge" && opp) {
     sfx.heal();
@@ -2325,6 +3538,7 @@ function applyRemoteOpponentAction(msg) {
       life: 0.24,
       maxLife: 0.24,
     });
+    spawnVfxAnim(act.slashX, act.slashY, "vfx_greatsword_sweep", 104, 0.38, { angle: act.angle || 0 });
     spawnBurst(act.slashX, act.slashY, "#fb923c", 16, 1.2);
     spawnRing(act.x, act.y, 38, "#fde047", 0.28);
   } else if (act.kind === "valiant_windup" && opp) {
@@ -2355,6 +3569,7 @@ function applyRemoteOpponentAction(msg) {
   } else if (act.kind === "valiant_slam") {
     if (opp) opp.valiantCharge = null;
     sfx.smite();
+    sfx.heavyImpact();
     const ang = act.angle || 0;
     s.beams.push({ x: act.x * TILE_SIZE, y: act.y * TILE_SIZE, color: "#38bdf8", life: 0.28, maxLife: 0.28 });
     s.slashes.push(
@@ -2365,6 +3580,7 @@ function applyRemoteOpponentAction(msg) {
     spawnBurst(act.x, act.y, "#38bdf8", 14, 1.25);
     spawnRing(act.x, act.y, 1.75 * TILE_SIZE, "#38bdf8", 0.3, { delay: 0, lineWidth: 3 });
     spawnRing(act.x, act.y, 2.05 * TILE_SIZE, "#fde047", 0.38, { delay: 0.06, lineWidth: 2.5 });
+    spawnVfxAnim(act.x, act.y, "vfx_spear_thrust", 112, 0.42, { angle: ang, anchorX: 0.25 });
     spawnGroundDecal(act.x, act.y, "vfx_spear_impact_crater", 104, 0.95, { scaleStart: 0.55, scaleEnd: 1.05 });
     spawnGroundDecal(act.x, act.y, "vfx_ground_slam_shockwave", 92, 0.25, { angle: ang - Math.PI / 2, scaleStart: 0.45, scaleEnd: 1.55 });
   } else if (act.kind === "leap_start" && opp) {
@@ -2375,6 +3591,7 @@ function applyRemoteOpponentAction(msg) {
   } else if (act.kind === "leap_land") {
     if (opp) opp.leap = null;
     sfx.ultSlam();
+    sfx.heavyImpact();
     sfx.nova();
     const radPx = (act.radius || 2.8) * TILE_SIZE;
     spawnRing(act.x, act.y, radPx * 0.88, "#ffffff", 0.36, { delay: 0, lineWidth: 3.5 });
@@ -2382,6 +3599,9 @@ function applyRemoteOpponentAction(msg) {
     spawnRing(act.x, act.y, radPx * 1.12, "#f97316", 0.52, { delay: 0.14, lineWidth: 2.8 });
     spawnRing(act.x, act.y, radPx * 0.72, "#38bdf8", 0.44, { delay: 0.21, lineWidth: 2.4 });
     spawnRing(act.x, act.y, radPx * 1.24, "#fef08a", 0.56, { delay: 0.28, lineWidth: 2 });
+    spawnVfxAnim(act.x, act.y, "vfx_divine_beam", radPx * 1.45, 0.72, { anchorX: 0.5, anchorY: 0.92 });
+    spawnVfxAnim(act.x, act.y, "vfx_holy_nova", radPx * 1.65, 0.62, { alpha: 0.85 });
+    spawnVfxAnim(act.x, act.y, "vfx_shockwave_ring", radPx * 2.0, 0.48, { alpha: 0.75 });
     spawnGroundDecal(act.x, act.y, "vfx_ground_slam_shockwave", radPx * 1.45, 0.24, { scaleStart: 0.1, scaleEnd: 2.0 });
     spawnGroundDecal(act.x, act.y, "vfx_skyfall_impact", radPx * 2.25, 0.8, { scaleStart: 0.72, scaleEnd: 1.12, spin: 0.35 });
     s.beams.push({ x: act.x * TILE_SIZE, y: act.y * TILE_SIZE, color: "#fde047", life: 0.44, maxLife: 0.44 });
@@ -2429,7 +3649,7 @@ function applyServerHpSync(msg) {
   }
 }
 
-function applyIncomingPvpHit(msg) {
+export function applyIncomingPvpHit(msg) {
   const s = runtime.state;
   if (!s?.isPvp || s.pvpRoundEnded || s.runEnded) return;
   const p = s.player;
@@ -2450,9 +3670,11 @@ function applyIncomingPvpHit(msg) {
   const pctMult = 100 / (100 + effectiveDef * 1.8);
   const dmg = Math.max(1, Math.round(Math.max(1, rawDmg - flatBlock) * pctMult));
 
-  p.hp = Math.max(0, p.hp - dmg);
-  p.iFrames = Math.max(p.iFrames || 0, 0.14);
-  p.pvpLastIFrameTs = wallNow;
+  p.hp = s.isPvpSandbox ? Math.max(1, p.hp - dmg) : Math.max(0, p.hp - dmg);
+  if (!msg.noIFrames) {
+    p.iFrames = Math.max(p.iFrames || 0, 0.14);
+    p.pvpLastIFrameTs = wallNow;
+  }
   if (msg.stunDur) p.stunTimer = Math.max(p.stunTimer || 0, Number(msg.stunDur));
   if (msg.freezeDur) {
     p.frozenTimer = Math.max(p.frozenTimer || 0, Number(msg.freezeDur));
@@ -2470,7 +3692,7 @@ function applyIncomingPvpHit(msg) {
   addLog(`${s.pvpOpponent?.name || "Rival"}'s ${msg.source || "strike"} hit you for ${dmg} damage!`, "combat");
   runtime.uiDirty = true;
 
-  if (p.hp <= 0) {
+  if (p.hp <= 0 && !s.isPvpSandbox) {
     notifyLocalPvpDefeat();
   }
 }
@@ -2490,14 +3712,18 @@ function handleRemoteRoundOver(msg) {
   if (wonRound && !isTimeout && s.pvpOpponent) {
     s.pvpOpponent.hp = 0;
   }
-  if (!isTimeout && typeof window !== "undefined" && window.__phaserFx?.cameraZoomPulse) {
-    window.__phaserFx.cameraZoomPulse(1.08, 280, 560);
-  }
-  if (wonRound) {
-    sfx.levelUp();
-  } else {
-    sfx.hurt();
-  }
+  try {
+    if (!isTimeout && typeof window !== "undefined" && window.__phaserFx?.cameraZoomPulse) {
+      window.__phaserFx.cameraZoomPulse(1.08, 280, 560);
+    }
+    if (wonRound) {
+      sfx.levelUp?.();
+    } else if (typeof sfx.hurt === "function") {
+      sfx.hurt();
+    } else {
+      sfx.hit?.();
+    }
+  } catch {}
 
   const title = isDraw
     ? "TIME OVER — DRAW!"
@@ -2510,10 +3736,12 @@ function handleRemoteRoundOver(msg) {
     sub,
     color: isDraw ? "#38bdf8" : wonRound ? "#fde047" : "#f87171",
   };
-  showFloorBanner(`${title} (${mySc} - ${oppSc})`);
-  runtime.uiDirty = true;
-  if (pvpHooks.updateUI) pvpHooks.updateUI();
-  if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
+  try {
+    showFloorBanner(`${title} (${mySc} - ${oppSc})`);
+    runtime.uiDirty = true;
+    if (pvpHooks.updateUI) pvpHooks.updateUI();
+    if (pvpHooks.updateRoomAndBossHUD) pvpHooks.updateRoomAndBossHUD();
+  } catch {}
 }
 
 function startPvpEndLobbyCountdown() {
@@ -2643,6 +3871,7 @@ function handleRemoteMatchOver(msg) {
   const dmgTotal = Math.max(0, Math.round(matchStats.damageDealt || 0));
   const healTotal = Math.max(0, Math.round(matchStats.healingDone || 0));
   const critsTotal = Math.max(0, Math.round(matchStats.critsLanded || 0));
+  const skillsTotal = Math.max(0, Math.round(matchStats.skillsHit || 0));
 
   showPvpMatchOverlay({
     isWin: won,
@@ -2657,8 +3886,9 @@ function handleRemoteMatchOver(msg) {
     statsHtml: `
       <div class="stat-pill"><span>SCORE</span><strong>${mySc} - ${oppSc}</strong></div>
       <div class="stat-pill"><span>DAMAGE DEALT</span><strong>${dmgTotal.toLocaleString()}</strong></div>
-      <div class="stat-pill"><span>HEALING / LEECH</span><strong>${healTotal.toLocaleString()}</strong></div>
       <div class="stat-pill"><span>CRITS LANDED</span><strong>${critsTotal.toLocaleString()}</strong></div>
+      <div class="stat-pill"><span>SKILLS HIT</span><strong>${skillsTotal.toLocaleString()}</strong></div>
+      <div class="stat-pill"><span>HEALING / LEECH</span><strong>${healTotal.toLocaleString()}</strong></div>
       <div class="stat-pill"><span>ARENA</span><strong>${s.level.pvpMap?.name || "PvP"}</strong></div>
       <div class="stat-pill"><span>${isBotMatch ? "DIFFICULTY" : "PING"}</span><strong>${isBotMatch ? (s.pvpBotDifficulty || "hard").toUpperCase() : (runtime.netPingMs ? Math.round(runtime.netPingMs) + " ms" : "--")}</strong></div>
     `,

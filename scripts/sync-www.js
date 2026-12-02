@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -152,6 +153,29 @@ for (const rel of ITEMS_TO_COPY) {
   const destPath = path.join(WWW, rel);
   if (fs.existsSync(srcPath)) {
     copyRecursive(srcPath, destPath);
+  }
+}
+
+// Inject Vite's hashed dist/assets/* into www/sw.js and tag CACHE_NAME with a build hash
+const distAssetsDir = path.join(DIST, "assets");
+const wwwSwPath = path.join(WWW, "sw.js");
+if (fs.existsSync(distAssetsDir) && fs.existsSync(wwwSwPath)) {
+  const distAssets = fs.readdirSync(distAssetsDir).sort();
+  if (distAssets.length > 0) {
+    const buildHash = crypto.createHash("sha256").update(distAssets.join(",")).digest("hex").slice(0, 8);
+    let swContent = fs.readFileSync(wwwSwPath, "utf8");
+    swContent = swContent.replace(
+      /const CACHE_NAME = "([^"]+)";/,
+      `const CACHE_NAME = "$1-${buildHash}";`
+    );
+    const assetLines = distAssets
+      .map((name) => `  "./assets/${name}",`)
+      .filter((line) => !swContent.includes(line.trim().replace(/,$/, "")));
+    swContent = swContent.replace(
+      "  // __VITE_BUILD_ASSETS__",
+      assetLines.join("\n")
+    );
+    fs.writeFileSync(wwwSwPath, swContent, "utf8");
   }
 }
 

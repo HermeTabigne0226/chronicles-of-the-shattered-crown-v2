@@ -23,10 +23,9 @@ function loadImage(src) {
   });
 }
 
-export async function loadAllAssets(onProgress = null) {
-  const manifest = {
-    // Animated sprite sheets (horizontal strips; frameCount = width / height)
-    paladin_idle: "assets/spritecook-pixel-art-characters/paladin-knight/idle_sheet.png",
+export const ASSET_MANIFEST = {
+  // Animated sprite sheets (horizontal strips; frameCount = width / height)
+  paladin_idle: "assets/spritecook-pixel-art-characters/paladin-knight/idle_sheet.png",
     paladin_walk: "assets/spritecook-pixel-art-characters/paladin-knight/walk_sheet.png",
     paladin_attack: "assets/spritecook-pixel-art-characters/paladin-knight/attack_sheet.png",
     paladin_hurt: "assets/spritecook-pixel-art-characters/paladin-knight/hurt_sheet.png",
@@ -161,6 +160,7 @@ export async function loadAllAssets(onProgress = null) {
     shrine_blood: "assets/generated/vfx/shrine_blood.png",
     shrine_depleted: "assets/generated/vfx/shrine_depleted.png",
     anvil_forge: "assets/generated/anvil_forge.png",
+    boss_key: "assets/16x16 RPG Item Pack/Item__68.png",
     exit_stairs: "assets/exit_stairs_256x256.png",
     exit_stairs_act4: "assets/generated/exit_stairs_256x256.png",
     vfx_frozen_crystal: "assets/generated/vfx/vfx_frozen_crystal.png",
@@ -281,10 +281,11 @@ export async function loadAllAssets(onProgress = null) {
     vfx_reaver_hw_4: "assets/reaver/New folder (2)/VFX 4/sprite-sheet.png",
     vfx_reaver_hw_5: "assets/reaver/New folder (2)/VFX 5/sprite-sheet.png",
     vfx_reaver_hw_6: "assets/reaver/New folder (2)/VFX 6/sprite-sheet.png",
-    vfx_reaver_hw_7: "assets/reaver/New folder (2)/VFX 7/sprite-sheet.png",
-  };
+  vfx_reaver_hw_7: "assets/reaver/New folder (2)/VFX 7/sprite-sheet.png",
+};
 
-  const list = Object.entries(manifest);
+export async function loadAllAssets(onProgress = null) {
+  const list = Object.entries(ASSET_MANIFEST);
   let loaded = 0;
   const total = list.length;
   if (onProgress) onProgress(0, total);

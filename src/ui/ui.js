@@ -1,4 +1,5 @@
 import { bgm, sfx } from "../core/audio.js";
+import { markTutorialAction, renderTutorialCard } from "../core/tutorial.js";
 import { castSpell, combatHooks, upgradeSkillById } from "../gameplay/combat.js";
 import { CLASS_DEFAULT_LOADOUTS, DEFAULT_LOADOUT, HERO_CLASSES, RELICS, SPELLS } from "../data/data.js";
 import { pvpHooks } from "../pvp/pvp.js";
@@ -137,6 +138,7 @@ function executeBagDrop(payload, targetEl) {
       uiHooks.useInventoryItem(payload.invIndex);
       saveRun();
       updateUI();
+      markTutorialAction("equip");
     }
     return;
   }
@@ -157,6 +159,7 @@ function executeBagDrop(payload, targetEl) {
       saveRun();
       runtime.uiDirty = true;
       updateUI();
+      markTutorialAction("equip");
     } else if (payload.kind === "shortcut" && typeof payload.fromSlot === "number") {
       if (Array.isArray(p.shortcuts) && payload.fromSlot >= 0 && payload.fromSlot < p.shortcuts.length) {
         p.shortcuts[payload.fromSlot] = null;
@@ -199,6 +202,7 @@ function executeBagDrop(payload, targetEl) {
     saveRun();
     runtime.uiDirty = true;
     updateUI();
+    markTutorialAction("shortcut");
   }
 }
 
@@ -367,6 +371,7 @@ function ensureInvToolbarWired() {
     saveRun();
     runtime.uiDirty = true;
     updateUI();
+    markTutorialAction("shortcut");
   });
   document.getElementById("inv-auto-equip")?.addEventListener("click", () => {
     const p = runtime.state?.player;
@@ -401,6 +406,7 @@ function ensureInvToolbarWired() {
       saveRun();
       runtime.uiDirty = true;
       updateUI();
+      markTutorialAction("equip");
     }
   });
 }
@@ -465,6 +471,8 @@ export function buildSpellButtons() {
     const tBtn = document.getElementById(`touch-skill-${idx + 1}`);
     if (!tBtn) return;
     tBtn.dataset.spellId = sp.id;
+    tBtn.classList.remove("locked", "can-upgrade", "on-cooldown", "out-of-mana");
+    tBtn.disabled = false;
     const pipsHtml = Array.from({ length: sp.maxRank }, () => `<span class="ts-pip"></span>`).join("");
     tBtn.innerHTML = `<span class="hud-hotkey-badge">${idx + 1}</span><span class="ts-plus" hidden>+</span><img src="${sp.icon}" alt="${sp.name}" /><span class="ts-cd" hidden></span><div class="ts-pips">${pipsHtml}</div>`;
     const plusEl = tBtn.querySelector(".ts-plus");
@@ -476,6 +484,9 @@ export function buildSpellButtons() {
       });
     }
   });
+  if (runtime.state?.player) {
+    updateCooldownUI();
+  }
 }
 
 export function updateCooldownUI() {
@@ -635,7 +646,7 @@ export function updateCooldownUI() {
     const modalOpen = Boolean(document.querySelector("dialog[open]"));
     if (ni && !s.runEnded && !modalOpen) {
       const useBrowserHud = document.body.classList.contains("browser-hud") || !isTouchOnlyDevice();
-      const nextText = useBrowserHud ? `${ni.label} [F]` : `Tap: ${ni.label}`;
+      const nextText = useBrowserHud ? `${ni.label} [F/E]` : `Tap: ${ni.label}`;
       if (promptBtn.hidden) promptBtn.hidden = false;
       if (promptBtn.textContent !== nextText) promptBtn.textContent = nextText;
       promptBtn.style.borderColor = ni.color || "#facc15";
@@ -1108,6 +1119,7 @@ export function updateUI() {
     const temperCls = lv > 0 ? ` temper-${Math.min(6, lv)}` : "";
     btn.className = `inv-slot ${item ? "" : "empty"}${temperCls}${item?.scrollColor ? " scroll-outline" : ""}${isUpgrade ? " upgrade-ready" : ""}${isSelected ? " batch-selected" : ""}${item && trashMode ? " trash-target" : ""}`;
     if (item) {
+      btn.dataset.invIndex = String(i);
       const rInfo = getRarityInfo(item);
       if (item.scrollColor) btn.style.setProperty("--scroll-glow", item.scrollColor);
       if (!isUpgrade && !isSelected && !trashMode) btn.style.borderColor = rInfo.color;
@@ -1297,10 +1309,36 @@ export function updateRoomAndBossHUD() {
       const roundEl = document.getElementById("pvp-hud-round");
       const timerEl = document.getElementById("pvp-hud-timer");
       const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 99));
-      if (roundEl) roundEl.textContent = `RND ${s.pvpRound || 1}`;
+      if (roundEl) roundEl.textContent = s.isPvpSandbox ? "SANDBOX" : `RND ${s.pvpRound || 1}`;
       if (timerEl) {
-        timerEl.textContent = String(remSec).padStart(2, "0");
-        timerEl.classList.toggle("low", remSec <= 15);
+        timerEl.textContent = s.isPvpSandbox ? "∞" : String(remSec).padStart(2, "0");
+        timerEl.classList.toggle("low", !s.isPvpSandbox && remSec <= 15);
+      }
+      const sbBar = document.getElementById("pvp-sandbox-bar");
+      if (sbBar) {
+        sbBar.hidden = !s.isPvpSandbox;
+        if (s.isPvpSandbox) {
+          sbBar.querySelectorAll("[data-sb-hero]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.sbHero === p.heroClass);
+          });
+          const noCdBtn = document.getElementById("btn-sb-nocd");
+          if (noCdBtn) {
+            noCdBtn.classList.toggle("active", Boolean(s.pvpSandboxNoCd));
+            noCdBtn.textContent = s.pvpSandboxNoCd ? "⚡ No CD: ON" : "⚡ No CD: OFF";
+          }
+          const botBtn = document.getElementById("btn-sb-bot");
+          if (botBtn) {
+            botBtn.classList.toggle("active", Boolean(s.pvpSandboxBotActive));
+            botBtn.textContent = s.pvpSandboxBotActive ? "🤖 AI: Active" : "🎯 Dummy: Idle";
+          }
+          const dpsEl = document.getElementById("sb-dps-readout");
+          if (dpsEl && s.pvpSandboxDps) {
+            const d = s.pvpSandboxDps;
+            const elapsedSec = d.startAt > 0 && d.lastAt >= d.startAt ? Math.max(1, (d.lastAt - d.startAt) / 1000) : 0;
+            const dpsVal = elapsedSec > 0 ? Math.round(d.total / elapsedSec) : 0;
+            dpsEl.textContent = `DPS ${dpsVal} · Last ${d.lastHit || 0} · Total ${d.total || 0}`;
+          }
+        }
       }
     }
     bgm.play("boss");
@@ -1309,6 +1347,8 @@ export function updateRoomAndBossHUD() {
 
   document.body.classList.remove("pvp-active");
   if (sfHud) sfHud.hidden = true;
+  const sbBarRestore = document.getElementById("pvp-sandbox-bar");
+  if (sbBarRestore) sbBarRestore.hidden = true;
   const badgeRestore = document.getElementById("room-enemy-badge");
   if (badgeRestore) badgeRestore.hidden = false;
   const mMenuBtn = document.getElementById("mhud-btn-menu");
@@ -1431,7 +1471,7 @@ const HUD_LAYOUT_LABELS = { auto: "Auto", browser: "Browser HUD", mobile: "Mobil
 
 export function syncSettingsUI() {
   const m = runtime.meta;
-  if (!m.settings) m.settings = { sfxLevel: "high", musicLevel: "low", screenShake: "full", showPerf: true, mobileButtonSize: "small", floatingText: "all", hudLayout: "auto", compactNumbers: true, autoPickupConsumables: true };
+  if (!m.settings) m.settings = { sfxLevel: "high", musicLevel: "low", screenShake: "full", showPerf: true, mobileButtonSize: "small", floatingText: "all", hudLayout: "auto", compactNumbers: true, autoPickupConsumables: true, autoPickupEquipment: false };
   if (!m.settings.sfxLevel) m.settings.sfxLevel = m.settings.sfx === false ? "off" : "high";
   if (!m.settings.musicLevel) m.settings.musicLevel = "low";
   if (m.settings.screenShake === true) m.settings.screenShake = "full";
@@ -1439,6 +1479,7 @@ export function syncSettingsUI() {
   else if (!["full", "low", "off"].includes(m.settings.screenShake)) m.settings.screenShake = "full";
   if (typeof m.settings.compactNumbers !== "boolean") m.settings.compactNumbers = true;
   if (typeof m.settings.autoPickupConsumables !== "boolean") m.settings.autoPickupConsumables = true;
+  if (typeof m.settings.autoPickupEquipment !== "boolean") m.settings.autoPickupEquipment = false;
   if (!BTN_SIZE_LABELS[m.settings.mobileButtonSize]) m.settings.mobileButtonSize = "small";
   if (!FLOAT_TEXT_LABELS[m.settings.floatingText]) m.settings.floatingText = "all";
   if (!HUD_LAYOUT_LABELS[m.settings.hudLayout]) m.settings.hudLayout = "auto";
@@ -1466,6 +1507,10 @@ export function syncSettingsUI() {
   if (compactDmgBtn) compactDmgBtn.textContent = m.settings.compactNumbers !== false ? "On" : "Off";
   const autoPickupBtn = document.getElementById("setting-autopickup-btn");
   if (autoPickupBtn) autoPickupBtn.textContent = m.settings.autoPickupConsumables !== false ? "On" : "Off";
+  const autoPickupEquipBtn = document.getElementById("setting-autopickup-equip-btn");
+  if (autoPickupEquipBtn) autoPickupEquipBtn.textContent = m.settings.autoPickupEquipment === true ? "On" : "Off";
+  const tutorialBtn = document.getElementById("setting-tutorial-btn");
+  if (tutorialBtn) tutorialBtn.textContent = m.tutorialCompleted ? "Off (Replay)" : "On";
   const perfSettingBtn = document.getElementById("setting-perf-btn");
   if (perfSettingBtn) perfSettingBtn.textContent = m.settings.showPerf !== false ? "On" : "Off";
   const btnSizeBtn = document.getElementById("setting-btn-size-btn");
@@ -1514,12 +1559,14 @@ export function showMainMenu() {
     }
   }
   menu.hidden = false;
+  renderTutorialCard();
 }
 
 export function hideMainMenu() {
   document.getElementById("main-menu").hidden = true;
   document.body.classList.toggle("pvp-active", Boolean(runtime.state?.isPvp));
   runtime.lastFrameTime = performance.now();
+  renderTutorialCard();
 }
 
 // Wire hooks

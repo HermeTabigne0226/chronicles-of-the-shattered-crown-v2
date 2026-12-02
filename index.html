@@ -294,6 +294,8 @@
     </div>
   </div>
 
+  <div id="tutorial-screen-fade" class="tutorial-screen-fade" aria-hidden="true"></div>
+
   <div id="app">
     <!-- Top Bar -->
     <header class="top-bar">
@@ -476,6 +478,22 @@
               </div>
             </div>
           </div>
+          <!-- Skill Tester Sandbox Bar -->
+          <div id="pvp-sandbox-bar" class="pvp-sandbox-bar" hidden>
+            <div class="pvp-sb-group" role="group" aria-label="Switch Hero Class">
+              <button type="button" class="pvp-sb-btn" data-sb-hero="mage">Mage</button>
+              <button type="button" class="pvp-sb-btn" data-sb-hero="gilded">Knight</button>
+              <button type="button" class="pvp-sb-btn" data-sb-hero="ranger">Ranger</button>
+              <button type="button" class="pvp-sb-btn" data-sb-hero="reaver">Reaver</button>
+            </div>
+            <div class="pvp-sb-group">
+              <button type="button" id="btn-sb-skills" class="pvp-sb-btn">✨ Skills (3+1)</button>
+              <button type="button" id="btn-sb-nocd" class="pvp-sb-btn">⚡ No CD: OFF</button>
+              <button type="button" id="btn-sb-bot" class="pvp-sb-btn">🎯 Dummy: Idle</button>
+              <button type="button" id="btn-sb-reset" class="pvp-sb-btn">↺ Reset</button>
+            </div>
+            <div id="sb-dps-readout" class="pvp-sb-dps">DPS 0 · Last 0 · Total 0</div>
+          </div>
           <div id="boss-intro-overlay" class="boss-intro-overlay" hidden>
             <div class="boss-letterbox-top" aria-hidden="true"></div>
             <div class="boss-intro-card">
@@ -495,6 +513,17 @@
           <div id="targeting-banner" class="targeting-banner" hidden>
             Select a target tile or enemy (Click or press Esc to cancel)
           </div>
+          <aside id="tutorial-card" class="tutorial-card" aria-live="polite" hidden>
+            <div class="tutorial-card-head">
+              <span id="tutorial-step-badge" class="tutorial-step-badge">Tutorial · 1/5</span>
+              <strong id="tutorial-title">Move &amp; Combat</strong>
+            </div>
+            <p id="tutorial-desc" class="tutorial-desc"></p>
+            <div class="tutorial-actions">
+              <button type="button" id="btn-tutorial-dismiss" class="btn btn-secondary btn-sm">Don't Show Again</button>
+              <button type="button" id="btn-tutorial-next" class="btn btn-primary btn-sm">Next</button>
+            </div>
+          </aside>
           <button type="button" id="btn-interact-prompt" class="interact-prompt" hidden>
             Interact [F]
           </button>
@@ -602,6 +631,20 @@
           <strong>Inventory &amp; Gear</strong>
           <button type="button" id="btn-close-bag" class="btn btn-secondary">Close</button>
         </div>
+        <div id="tutorial-drag-hand" class="tutorial-drag-hand" aria-hidden="true" hidden>👆</div>
+        <div id="bag-tutorial-guide" class="bag-tutorial-guide" hidden>
+          <div class="bag-guide-anim" aria-hidden="true">
+            <span class="bag-guide-slot">⚔</span>
+            <span class="bag-guide-arrow">→</span>
+            <span class="bag-guide-slot target">🛡</span>
+            <span class="bag-guide-hand">👆</span>
+          </div>
+          <div class="bag-guide-tips">
+            <span><strong>Equip:</strong> Drag gear to its <em>Silhouette</em> or tap <em>Auto Equip</em></span>
+            <span><strong>Shortcut:</strong> Drag potions to <em>Quick Shortcuts [Z–B]</em></span>
+            <span><strong>Delete:</strong> Tap <em>Trash</em> or <em>Select → Delete</em></span>
+          </div>
+        </div>
         <section class="bag-paperdoll-section">
           <h3>Equipped Gear</h3>
           <div class="bag-char-gear-layout">
@@ -691,10 +734,10 @@
         <span class="wizard-step">Play</span>
       </div>
 
-      <div class="title-hero-banner pixel-banner">
-        <img src="assets/spritecook-isometric-buildings/castle.webp" alt="" class="bastion-img" onerror="this.style.display='none'" />
+      <div id="title-hero-banner" class="title-hero-banner pixel-banner" data-diff="normal">
+        <canvas id="sanctum-hero-canvas" class="bastion-img" width="64" height="64" aria-hidden="true"></canvas>
         <div class="title-overlay">
-          <span class="eyebrow">Real-Time Action Roguelike</span>
+          <span id="title-banner-eyebrow" class="eyebrow">Oakhaven Sanctum · Ready</span>
           <h1 id="title-dialog-heading">Chronicles of the Shattered Crown</h1>
         </div>
         <div class="pixel-shard-pill" title="Soul Shards earned from runs">
@@ -704,10 +747,10 @@
 
       <div class="title-setup-grid">
         <div class="title-col-details pixel-subbox">
-          <p class="story-lead">
-            Ten winters ago, the <strong>Crown of Aethelgard</strong> shattered into three shards.
-            Descend 16 floors, reclaim every shard, and conquer your Mirror Self.
-          </p>
+          <div class="hero-name-field">
+            <label>Crown Shards (16 Floors)</label>
+            <div id="title-shards-strip" class="title-shards-strip" aria-label="Crown Shards Progress"></div>
+          </div>
 
           <div class="hero-name-field">
             <label for="hero-name-input">Hero Name</label>
@@ -735,6 +778,7 @@
         </div>
 
         <div class="title-col-sanctum pixel-subbox">
+          <div id="sanctum-total-summary" class="sanctum-total-summary">No Sanctum blessings active yet</div>
           <div class="sanctum-tabs" role="tablist" aria-label="Sanctum Upgrades">
             <button type="button" id="btn-sanctum-tab-blessings" class="sanctum-tab active" role="tab" aria-selected="true">
               Soul Blessings
@@ -754,6 +798,7 @@
 
       <div class="dialog-actions quest-wizard-actions">
         <button type="button" id="btn-title-back" class="btn btn-secondary">← Menu</button>
+        <button type="button" id="btn-quick-start-adventure" class="btn btn-secondary">Quick Play</button>
         <button type="button" id="btn-start-adventure" class="btn btn-primary" autofocus>
           Next: Select Hero →
         </button>
@@ -1073,6 +1118,7 @@
         </div>
         <span id="loadout-count-badge" class="meta-badge">4/4 Slots Ready</span>
       </div>
+      <div id="loadout-preset-strip" class="loadout-preset-strip"></div>
       <div class="loadout-scroll-body loadout-4col">
         <div class="loadout-col">
           <div class="loadout-section-title">Skill 1 Set</div>
@@ -1161,79 +1207,132 @@
       </div>
       <div class="settings-list">
         <div class="setting-row">
-          <div>
-            <strong>Music Volume</strong>
-            <div class="hint-text">Background music (Off / Low / Med / High)</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🎵</span>
+            <div>
+              <strong>Music Volume</strong>
+              <div class="hint-text">BGM (Off / Low / Med / High)</div>
+            </div>
           </div>
           <button type="button" id="setting-music-btn" class="btn btn-secondary">Low</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Sound Effects (SFX)</strong>
-            <div class="hint-text">Combat &amp; UI audio (Off / Low / Med / High)</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🔊</span>
+            <div>
+              <strong>Sound Effects</strong>
+              <div class="hint-text">Combat &amp; UI audio</div>
+            </div>
           </div>
           <button type="button" id="setting-sfx-btn" class="btn btn-secondary">High</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Screen Shake</strong>
-            <div class="hint-text">Camera shake intensity (Full / Low / Off)</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">📳</span>
+            <div>
+              <strong>Screen Shake</strong>
+              <div class="hint-text">Shake (Full / Low / Off)</div>
+            </div>
           </div>
           <button type="button" id="setting-shake-btn" class="btn btn-secondary">Full</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Compact Damage Numbers</strong>
-            <div class="hint-text">Shorten large numbers like 1,250 to 1.3k</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🔢</span>
+            <div>
+              <strong>Compact Numbers</strong>
+              <div class="hint-text">Shorten 1,250 to 1.3k</div>
+            </div>
           </div>
           <button type="button" id="setting-compact-dmg-btn" class="btn btn-secondary">On</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Auto-Pickup Potions</strong>
-            <div class="hint-text">Magnetically pull nearby ground potions &amp; consumables</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🧪</span>
+            <div>
+              <strong>Auto-Pickup Potions</strong>
+              <div class="hint-text">Pull nearby ground potions</div>
+            </div>
           </div>
           <button type="button" id="setting-autopickup-btn" class="btn btn-secondary">On</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>FPS &amp; Ping Counter</strong>
-            <div class="hint-text">Show live frame rate and latency in the HUD</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">⚔️</span>
+            <div>
+              <strong>Auto-Pickup Gear</strong>
+              <div class="hint-text">Auto-loot gear on walk-over</div>
+            </div>
+          </div>
+          <button type="button" id="setting-autopickup-equip-btn" class="btn btn-secondary">Off</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">📖</span>
+            <div>
+              <strong>Tutorial Guide</strong>
+              <div class="hint-text">Single-player basics guide</div>
+            </div>
+          </div>
+          <button type="button" id="setting-tutorial-btn" class="btn btn-secondary">On</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">📊</span>
+            <div>
+              <strong>FPS &amp; Ping</strong>
+              <div class="hint-text">Live frame rate &amp; latency</div>
+            </div>
           </div>
           <button type="button" id="setting-perf-btn" class="btn btn-secondary">On</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Graphics Quality</strong>
-            <div class="hint-text">High = 100% full skill VFX &amp; particles · Medium/Low = reduced particles for older devices</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">✨</span>
+            <div>
+              <strong>Graphics Quality</strong>
+              <div class="hint-text">High / Medium / Low VFX</div>
+            </div>
           </div>
           <button type="button" id="setting-graphics-btn" class="btn btn-secondary">High</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Floating Combat Text</strong>
-            <div class="hint-text">Show all text, Damage numbers only, or Off to reduce graphics</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">💬</span>
+            <div>
+              <strong>Floating Text</strong>
+              <div class="hint-text">All / Damage Only / Off</div>
+            </div>
           </div>
           <button type="button" id="setting-float-btn" class="btn btn-secondary">All</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>HUD Layout</strong>
-            <div class="hint-text">Auto = Browser HUD on PC &amp; Mobile HUD on touch · or force either</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🖥️</span>
+            <div>
+              <strong>HUD Layout</strong>
+              <div class="hint-text">Auto / Browser / Mobile HUD</div>
+            </div>
           </div>
           <button type="button" id="setting-hud-layout-btn" class="btn btn-secondary">Auto</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Touch Button Size</strong>
-            <div class="hint-text">Adjust mobile controls size (Small / Medium / Big)</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🎮</span>
+            <div>
+              <strong>Touch Button Size</strong>
+              <div class="hint-text">Small / Medium / Big</div>
+            </div>
           </div>
           <button type="button" id="setting-btn-size-btn" class="btn btn-secondary">Small</button>
         </div>
         <div class="setting-row">
-          <div>
-            <strong>Controls Guide</strong>
-            <div class="hint-text">View keyboard, mouse, and skill controls</div>
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">⌨️</span>
+            <div>
+              <strong>Controls Guide</strong>
+              <div class="hint-text">Keyboard, mouse &amp; skills</div>
+            </div>
           </div>
           <button type="button" id="setting-controls-btn" class="btn btn-secondary">View</button>
         </div>
@@ -1273,6 +1372,10 @@
           <button type="button" id="btn-forge-close" class="btn btn-secondary">Close</button>
         </div>
       </div>
+      <div class="forge-guide-strip" aria-label="How to Forge">
+        <span><strong>1. Temper (Left):</strong> Select gear &amp; click <em>Temper</em> [Space] with Gold to upgrade stats.</span>
+        <span><strong>2. Salvage (Right):</strong> Select spare satchel gear &amp; click <em>Salvage</em> for Gold + HP/MP.</span>
+      </div>
       <div class="shop-split-grid">
         <div class="shop-pane">
           <div class="shop-pane-head">
@@ -1306,18 +1409,30 @@
           <span id="pvp-conn-pill" class="pvp-conn-pill offline">Offline</span>
         </div>
         <div class="pvp-header-right">
-          <button type="button" id="btn-pvp-guide-open" class="btn btn-secondary btn-sm">How to Play (?)</button>
-          <button type="button" id="btn-pvp-leave" class="btn btn-secondary btn-sm" hidden>Leave Lobby</button>
+          <button type="button" id="btn-pvp-guide-open" class="btn btn-secondary btn-sm">
+            <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 3.5A2 2 0 0 1 4.5 2H8v11H4.5a2 2 0 0 0-2 2V3.5Z"/><path d="M13.5 3.5A2 2 0 0 0 11.5 2H8v11h3.5a2 2 0 0 1 2 2V3.5Z"/></svg>
+            <span>How to Play (?)</span>
+          </button>
+          <button type="button" id="btn-pvp-leave" class="btn btn-secondary btn-sm" hidden>
+            <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6"/><path d="M10.5 11.5 14 8l-3.5-3.5"/><path d="M6 8h8"/></svg>
+            <span>Leave Lobby</span>
+          </button>
           <form id="pvp-close-form" method="dialog">
-            <button id="btn-pvp-close" value="close" class="btn btn-secondary btn-sm" autofocus>Close</button>
+            <button id="btn-pvp-close" value="close" class="btn btn-secondary btn-sm" autofocus>
+              <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              <span>Close</span>
+            </button>
           </form>
         </div>
       </div>
 
-      <!-- Navigation Bar: Connection Mode + Fighter Name + Primary View Switcher -->
+      <!-- Navigation Bar: Play Mode + Fighter Name + Multiplayer Sub-View Switcher -->
       <div id="pvp-connection-shell" class="pvp-connection-shell">
         <div class="pvp-nav-bar">
-          <div class="pvp-seg-group pvp-mode-tabs" role="tablist" aria-label="Multiplayer Connection Mode">
+          <div class="pvp-seg-group pvp-mode-tabs" role="tablist" aria-label="Arena Play Mode">
+            <button type="button" id="btn-pvp-view-solo" class="pvp-mode-tab pvp-solo-tab" role="tab" aria-selected="false">
+              🤖 Solo vs AI
+            </button>
             <button type="button" id="btn-pvp-mode-network" class="pvp-mode-tab active" role="tab" aria-selected="true">
               🌐 Online
             </button>
@@ -1331,22 +1446,19 @@
             <input id="pvp-hero-name" class="pvp-hero-name-input" type="text" maxlength="18" required placeholder="Enter your name..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />
           </div>
 
-          <div class="pvp-seg-group pvp-view-tabs" role="tablist" aria-label="Lobby Action View">
+          <div id="pvp-mp-view-tabs" class="pvp-seg-group pvp-view-tabs" role="tablist" aria-label="Multiplayer Action">
             <button type="button" id="btn-pvp-view-join" class="pvp-view-tab active" role="tab" aria-selected="true">
-              Join Match
+              ⚔️ Join Match
             </button>
             <button type="button" id="btn-pvp-view-create" class="pvp-view-tab" role="tab" aria-selected="false">
-              + Create Lobby
-            </button>
-            <button type="button" id="btn-pvp-view-solo" class="pvp-view-tab" role="tab" aria-selected="false">
-              🤖 Solo vs AI
+              ➕ Create Lobby
             </button>
           </div>
         </div>
 
         <div id="pvp-network-bar" class="pvp-server-bar" hidden>
           <span class="hint-text" style="flex:1">Disconnected from Online server.</span>
-          <button type="button" id="btn-pvp-connect" class="btn btn-primary btn-sm">Reconnect</button>
+          <button type="button" id="btn-pvp-connect" class="btn btn-primary btn-sm">🔄 Reconnect</button>
         </div>
 
         <!-- LAN Quick Setup Strip -->
@@ -1355,17 +1467,17 @@
             <div class="pvp-lan-role-group">
               <span class="pvp-lan-label">LAN Setup:</span>
               <div class="pvp-seg-group pvp-seg-compact" role="tablist" aria-label="LAN Role">
-                <button type="button" id="btn-pvp-lan-role-join" class="pvp-lan-role-tab active" role="tab" aria-selected="true">Join Friend's IP</button>
-                <button type="button" id="btn-pvp-lan-role-host" class="pvp-lan-role-tab" role="tab" aria-selected="false">Host on This Device</button>
+                <button type="button" id="btn-pvp-lan-role-join" class="pvp-lan-role-tab active" role="tab" aria-selected="true">🔍 Join Friend's IP</button>
+                <button type="button" id="btn-pvp-lan-role-host" class="pvp-lan-role-tab" role="tab" aria-selected="false">📶 Host on This Device</button>
               </div>
             </div>
 
             <div id="pvp-lan-join-controls" class="pvp-lan-controls">
               <label for="pvp-lan-url" class="sr-only">Host IP</label>
               <input id="pvp-lan-url" type="text" placeholder="Host IP (e.g. 192.168.1.5)" autocomplete="off" autocorrect="off" spellcheck="false" />
-              <button type="button" id="btn-pvp-lan-localhost" class="btn btn-secondary btn-sm" title="Connect to this device">This Device</button>
-              <button type="button" id="btn-pvp-lan-scan" class="btn btn-secondary btn-sm" title="Scan Wi-Fi for nearby hosts">Scan Wi-Fi</button>
-              <button type="button" id="btn-pvp-lan-connect" class="btn btn-primary btn-sm">Connect</button>
+              <button type="button" id="btn-pvp-lan-localhost" class="btn btn-secondary btn-sm" title="Connect to this device">📱 This Device</button>
+              <button type="button" id="btn-pvp-lan-scan" class="btn btn-secondary btn-sm" title="Scan Wi-Fi for nearby hosts">📡 Scan Wi-Fi</button>
+              <button type="button" id="btn-pvp-lan-connect" class="btn btn-primary btn-sm">🔌 Connect</button>
             </div>
 
             <div id="pvp-lan-host-controls" class="pvp-lan-controls" hidden>
@@ -1374,8 +1486,8 @@
                 <span id="pvp-lan-host-desc">Share your IP with your friend to join without Internet.</span>
               </div>
               <div class="pvp-lan-host-actions">
-                <button type="button" id="btn-pvp-host-lan" class="btn btn-primary btn-sm" hidden>Host LAN on Phone</button>
-                <button type="button" id="btn-pvp-copy-ip" class="btn btn-secondary btn-sm" hidden>Copy IP</button>
+                <button type="button" id="btn-pvp-host-lan" class="btn btn-primary btn-sm" hidden>📡 Host LAN on Phone</button>
+                <button type="button" id="btn-pvp-copy-ip" class="btn btn-secondary btn-sm" hidden>📋 Copy IP</button>
               </div>
             </div>
           </div>
@@ -1443,8 +1555,14 @@
                   </div>
                   <div id="pvp-preset-skills" class="pvp-vs-skills"></div>
                   <div class="pvp-vs-card-actions">
-                    <button type="button" id="btn-pvp-preset-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Class</button>
-                    <button type="button" id="btn-pvp-preset-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Skills (3+1)</button>
+                    <button type="button" id="btn-pvp-preset-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">
+                      <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 1.8 13 3.8v4c0 3.3-2.1 5.6-5 6.6-2.9-1-5-3.3-5-6.6v-4L8 1.8Z"/></svg>
+                      <span>Change Class</span>
+                    </button>
+                    <button type="button" id="btn-pvp-preset-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">
+                      <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 1.8 1.5 3.8L13.3 7 9.5 8.4 8 12.2 6.5 8.4 2.7 7l3.8-1.4L8 1.8Z"/></svg>
+                      <span>Change Skills (3+1)</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1471,6 +1589,13 @@
                     </select>
                   </div>
                   <div class="pvp-field">
+                    <label for="pvp-bot-skill-mode">AI Skill Loadout</label>
+                    <select id="pvp-bot-skill-mode" class="pvp-solo-select">
+                      <option value="random" selected>Random Skills (3+1)</option>
+                      <option value="default">Standard Class Build</option>
+                    </select>
+                  </div>
+                  <div class="pvp-field">
                     <label for="pvp-bot-difficulty">AI Difficulty</label>
                     <select id="pvp-bot-difficulty" class="pvp-solo-select">
                       <option value="normal">Normal (Warmup)</option>
@@ -1478,17 +1603,7 @@
                       <option value="nightmare">Nightmare (Relentless)</option>
                     </select>
                   </div>
-                  <div class="pvp-field">
-                    <label for="pvp-bot-map">Arena Map</label>
-                    <select id="pvp-bot-map" class="pvp-solo-select">
-                      <option value="0">Goblin Catacombs Pit</option>
-                      <option value="1">Sunken Foundry Bridge</option>
-                      <option value="2">Abyssal Sanctum</option>
-                      <option value="3">Bloodmoon Arena</option>
-                    </select>
-                  </div>
                 </div>
-                <button type="button" id="btn-pvp-start-solo" class="btn btn-primary btn-lg medieval-btn">Start Solo Duel</button>
               </div>
 
               <div class="pvp-create-preset">
@@ -1506,9 +1621,24 @@
                   </div>
                   <div id="pvp-solo-preset-skills" class="pvp-vs-skills"></div>
                   <div class="pvp-vs-card-actions">
-                    <button type="button" id="btn-pvp-solo-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Class</button>
-                    <button type="button" id="btn-pvp-solo-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">Change Skills (3+1)</button>
+                    <button type="button" id="btn-pvp-solo-hero" class="btn btn-secondary btn-sm pvp-card-action-btn">
+                      <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 1.8 13 3.8v4c0 3.3-2.1 5.6-5 6.6-2.9-1-5-3.3-5-6.6v-4L8 1.8Z"/></svg>
+                      <span>Change Class</span>
+                    </button>
+                    <button type="button" id="btn-pvp-solo-skills" class="btn btn-secondary btn-sm pvp-card-action-btn">
+                      <svg class="pvp-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 1.8 1.5 3.8L13.3 7 9.5 8.4 8 12.2 6.5 8.4 2.7 7l3.8-1.4L8 1.8Z"/></svg>
+                      <span>Change Skills (3+1)</span>
+                    </button>
                   </div>
+                </div>
+
+                <div class="pvp-solo-map-box">
+                  <div class="pvp-solo-map-head">
+                    <h2>Arena Map</h2>
+                    <span id="pvp-solo-map-subtitle" class="hint-text">Poison Traps &amp; Power Vials</span>
+                  </div>
+                  <input type="hidden" id="pvp-bot-map" value="0" />
+                  <div id="pvp-solo-map-grid" class="pvp-solo-map-grid" role="group" aria-label="Select Solo Arena Map"></div>
                 </div>
               </div>
             </div>
@@ -1544,7 +1674,14 @@
       <div id="pvp-window-footer" class="pvp-window-footer">
         <div id="pvp-footer-hint" class="pvp-footer-hint">Select a room above to join, or host your own match.</div>
         <div class="pvp-footer-actions">
-          <button type="button" id="btn-pvp-footer-cta" class="btn btn-primary">+ Create Lobby</button>
+          <button type="button" id="btn-pvp-start-sandbox" class="btn btn-secondary" hidden>
+            <span aria-hidden="true">🧪</span>
+            <span>Skill Sandbox</span>
+          </button>
+          <button type="button" id="btn-pvp-footer-cta" class="btn btn-primary">
+            <span id="pvp-footer-cta-icon" aria-hidden="true">⚔️</span>
+            <span id="pvp-footer-cta-label">+ Create Lobby</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1596,8 +1733,8 @@
           <h1 id="pvp-hero-modal-title">Select Your Hero</h1>
         </div>
         <div class="pvp-loadout-header-actions">
-          <button type="button" id="btn-pvp-hero-cancel" class="btn btn-secondary btn-sm">Cancel</button>
-          <button type="button" id="btn-pvp-hero-confirm" class="btn btn-primary btn-sm">Select Hero</button>
+          <button type="button" id="btn-pvp-hero-cancel" class="btn btn-secondary btn-sm"><span class="pvp-btn-icon" aria-hidden="true">✕</span> Cancel</button>
+          <button type="button" id="btn-pvp-hero-confirm" class="btn btn-primary btn-sm"><span class="pvp-btn-icon" aria-hidden="true">✔</span> Select Hero</button>
         </div>
       </div>
 
@@ -1774,6 +1911,7 @@
         </div>
       </div>
 
+      <div id="pvp-loadout-preset-strip" class="loadout-preset-strip"></div>
       <div id="pvp-loadout-columns" class="pvp-loadout-columns"></div>
     </div>
   </dialog>

@@ -1,7 +1,7 @@
 import { loadAllAssets } from "./assets.js";
 import { bgm, sfx } from "./audio.js";
 import { castSpell, performDash, performMeleeAttack, upgradeSkillById } from "../gameplay/combat.js";
-import { DEFAULT_LOADOUT, GAME_VERSION } from "../data/data.js";
+import { CLASS_DEFAULT_LOADOUTS, DEFAULT_LOADOUT, GAME_VERSION, HERO_CLASSES } from "../data/data.js";
 import {
   markHeroUpdatesSeen,
   markPatchNotesSeen,
@@ -39,6 +39,7 @@ import {
   touchMove,
 } from "./state.js";
 import { hideMainMenu, showMainMenu, syncSettingsUI, updatePerfHUD, updateUI, VOLUME_CYCLE } from "../ui/ui.js";
+import { bindTutorialUI, markTutorialAction, renderTutorialCard, replayTutorial } from "./tutorial.js";
 import { createNewRun, descendFloor, enterEndlessMode, restoreRun, triggerNearbyInteract } from "../gameplay/world.js";
 
 function setupControls() {
@@ -100,7 +101,7 @@ function setupControls() {
 
     if (key === " ") performDash();
     else if (key === "j") performMeleeAttack();
-    else if (key === "f") triggerNearbyInteract();
+    else if ((key === "f" || key === "e") && !e.repeat) triggerNearbyInteract();
     else if (e.altKey && (/^Digit[1-4]$/.test(e.code) || ["1", "2", "3", "4"].includes(key))) {
       e.preventDefault();
       const slotIdx = /^Digit[1-4]$/.test(e.code) ? Number(e.code.slice(5)) - 1 : Number(key) - 1;
@@ -175,7 +176,13 @@ function setupControls() {
     panelStats.classList.remove("mobile-open");
     panelLogs?.classList.remove("mobile-open");
     panelBag.classList.toggle("mobile-open");
-    if (panelBag.classList.contains("mobile-open")) updateUI();
+    if (panelBag.classList.contains("mobile-open")) {
+      updateUI();
+    }
+    renderTutorialCard();
+  });
+  document.getElementById("btn-close-bag")?.addEventListener("click", () => {
+    renderTutorialCard();
   });
   document.getElementById("btn-mobile-logs")?.addEventListener("click", () => {
     panelStats.classList.remove("mobile-open");
@@ -412,6 +419,24 @@ function setupControls() {
     saveMeta();
     syncSettingsUI();
   });
+
+  document.getElementById("setting-autopickup-equip-btn")?.addEventListener("click", () => {
+    runtime.meta.settings.autoPickupEquipment = !(runtime.meta.settings.autoPickupEquipment === true);
+    saveMeta();
+    syncSettingsUI();
+  });
+
+  document.getElementById("setting-tutorial-btn")?.addEventListener("click", () => {
+    if (runtime.meta.tutorialCompleted) {
+      replayTutorial();
+    } else {
+      runtime.meta.tutorialCompleted = true;
+      saveMeta();
+      syncSettingsUI();
+    }
+  });
+
+  bindTutorialUI();
 
   document.getElementById("setting-perf-btn")?.addEventListener("click", () => {
     runtime.meta.settings.showPerf = runtime.meta.settings.showPerf === false;
@@ -826,6 +851,19 @@ function setupControls() {
   document.getElementById("btn-stairs-proceed").addEventListener("click", () => {
     document.getElementById("stairs-dialog").close("proceed");
     descendFloor();
+  });
+
+  document.getElementById("btn-quick-start-adventure")?.addEventListener("click", () => {
+    document.getElementById("panel-stats").classList.remove("mobile-open");
+    document.getElementById("panel-bag").classList.remove("mobile-open");
+    document.getElementById("title-dialog").close("quick-start");
+    const lastHero = HERO_CLASSES[runtime.meta?.lastHeroClass] ? runtime.meta.lastHeroClass : "gilded";
+    const savedLoadout = Array.isArray(runtime.meta?.lastLoadout) && runtime.meta.lastLoadout.length === 4
+      ? runtime.meta.lastLoadout
+      : (CLASS_DEFAULT_LOADOUTS[lastHero] || DEFAULT_LOADOUT);
+    const prevSaved = loadSavedRun();
+    if (prevSaved) archiveAbandonedRun(prevSaved);
+    createNewRun(getEnteredHeroName(), getSelectedDifficulty(), savedLoadout, lastHero);
   });
 
   document.getElementById("btn-start-adventure").addEventListener("click", () => {

@@ -1,5 +1,6 @@
 import { sfx } from "../core/audio.js";
 import { drawSheetFrame } from "../core/assets.js";
+import { markTutorialAction } from "../core/tutorial.js";
 import { combatHooks, grantXP, healPlayer, unlockCodex, upgradeSkillById } from "../gameplay/combat.js";
 import {
   CLASS_DEFAULT_LOADOUTS,
@@ -27,6 +28,7 @@ import {
   dropInventoryItem,
   getActiveSetBonuses,
   getActiveSpells,
+  getClassPresets,
   getItemRarityEffect,
   getMaxInventory,
   getPlayerStats,
@@ -39,6 +41,7 @@ import {
   isTouchOnlyDevice,
   isWeaponSubPairValid,
   keys,
+  saveClassPreset,
   loadSavedRun,
   pruneEmptyShortcuts,
   runtime,
@@ -595,6 +598,9 @@ export function openShopDialog(shop) {
   if (!s || s.runEnded || !shop) return;
   const dlg = document.getElementById("shop-dialog");
   if (!dlg) return;
+  if (s.isTutorial) {
+    dlg.addEventListener("close", () => markTutorialAction("shop"), { once: true });
+  }
 
   const BASIC_SKILL_SWAP_COST = 1000;
   const ULT_SKILL_SWAP_COST = 2500;
@@ -1162,6 +1168,9 @@ export function openForgeDialog(prop = null) {
   if (!s || s.runEnded) return;
   const dlg = document.getElementById("forge-dialog");
   if (!dlg) return;
+  if (s.isTutorial) {
+    dlg.addEventListener("close", () => markTutorialAction("forge"), { once: true });
+  }
 
   const discount = 1 - (runtime.meta.soulForge?.forge_mastery || 0) * 0.2;
   let selectedForgeIdx = 0;
@@ -1873,6 +1882,73 @@ export function openStairsDialog() {
 }
 
 
+let sanctumPreviewRaf = 0;
+
+function startSanctumBannerPreview(heroClass, diff) {
+  if (sanctumPreviewRaf) {
+    cancelAnimationFrame(sanctumPreviewRaf);
+    sanctumPreviewRaf = 0;
+  }
+  const canvas = document.getElementById("sanctum-hero-canvas");
+  const dlg = document.getElementById("title-dialog");
+  if (!canvas || !dlg) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const emberColors =
+    diff === "nightmare"
+      ? ["#ef4444", "#c084fc"]
+      : diff === "hard"
+      ? ["#f97316", "#fde047"]
+      : ["#facc15", "#38bdf8"];
+
+  const particles = Array.from({ length: 10 }, (_, i) => ({
+    x: (i * 7 + 5) % 64,
+    y: 58 - (i * 5) % 48,
+    vy: 10 + (i % 4) * 4,
+    color: emberColors[i % emberColors.length],
+  }));
+
+  let frame = 0;
+  let lastTick = performance.now();
+  let lastFrameTime = lastTick;
+
+  const tick = (now) => {
+    if (!dlg.open) {
+      sanctumPreviewRaf = 0;
+      return;
+    }
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+    if (now - lastTick >= 130) {
+      lastTick = now;
+      frame = (frame + 1) % 24;
+    }
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.imageSmoothingEnabled = false;
+
+    const grad = ctx.createRadialGradient(32, 38, 4, 32, 38, 30);
+    grad.addColorStop(0, diff === "nightmare" ? "rgba(239,68,68,0.34)" : diff === "hard" ? "rgba(249,115,22,0.3)" : "rgba(250,204,21,0.26)");
+    grad.addColorStop(1, "rgba(10,14,24,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+
+    for (const pt of particles) {
+      pt.y -= pt.vy * dt;
+      if (pt.y < 4) pt.y = 60;
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 2);
+    }
+
+    const sheet = runtime.assets?.[`${heroClass}_idle`] || runtime.assets?.gilded_idle;
+    if (sheet) {
+      drawSheetFrame(ctx, sheet, frame, 4, 4, 56, 56);
+    }
+    sanctumPreviewRaf = requestAnimationFrame(tick);
+  };
+  sanctumPreviewRaf = requestAnimationFrame(tick);
+}
+
 export function renderTitleSanctum() {
   const m = runtime.meta;
   const nameInput = document.getElementById("hero-name-input");
@@ -1880,15 +1956,42 @@ export function renderTitleSanctum() {
   const diffSel = document.getElementById("difficulty-select");
   const curDiff = m.difficulty || "normal";
   if (diffSel) diffSel.value = curDiff;
+
+  const lastCls = HERO_CLASSES[m.lastHeroClass] ? m.lastHeroClass : "gilded";
+  const heroCfg = HERO_CLASSES[lastCls];
+  const bannerEl = document.getElementById("title-hero-banner");
+  const eyebrowEl = document.getElementById("title-banner-eyebrow");
+  const quickBtn = document.getElementById("btn-quick-start-adventure");
+  if (eyebrowEl) eyebrowEl.textContent = `Oakhaven Sanctum · ${heroCfg.name}`;
+  if (quickBtn) quickBtn.textContent = `Quick Play · ${heroCfg.name}`;
+
+  const shardsStrip = document.getElementById("title-shards-strip");
+  if (shardsStrip) {
+    const actLabels = ["Act I", "Act II", "Act III", "Act IV"];
+    const bestFloor = m.bestFloor || 1;
+    const clearedAll = (m.victories || 0) > 0;
+    shardsStrip.innerHTML = actLabels
+      .map((label, idx) => {
+        const claimed = clearedAll || bestFloor > (idx + 1) * 4;
+        return `<div class="title-shard-slot ${claimed ? "claimed" : ""}" title="${label} Crown Shard ${claimed ? "(Claimed)" : "(Unclaimed)"}">
+          <img src="assets/generated/shards/shard_act${idx + 1}.png" alt="" />
+          <span>${label}</span>
+        </div>`;
+      })
+      .join("");
+  }
+
   const diffCardsWrap = document.getElementById("difficulty-cards");
   if (diffCardsWrap) {
     const syncDiffCards = (val) => {
       if (diffSel) diffSel.value = val;
+      if (bannerEl) bannerEl.dataset.diff = val;
       for (const btn of diffCardsWrap.querySelectorAll(".difficulty-card")) {
         const active = (btn.dataset.diff || "normal") === val;
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-checked", String(active));
       }
+      startSanctumBannerPreview(lastCls, val);
     };
     syncDiffCards(curDiff);
     if (!diffCardsWrap.dataset.bound) {
@@ -1902,8 +2005,28 @@ export function renderTitleSanctum() {
         });
       }
     }
+  } else {
+    startSanctumBannerPreview(lastCls, curDiff);
   }
   document.getElementById("sanctum-shards").textContent = m.soulShards;
+
+  const summaryEl = document.getElementById("sanctum-total-summary");
+  if (summaryEl) {
+    const parts = [];
+    const hpR = m.upgrades?.vitality || 0;
+    const atkR = m.upgrades?.might || 0;
+    const mpR = m.upgrades?.arcane || 0;
+    const potR = m.upgrades?.provisions || 0;
+    const relR = m.soulForge?.relic_pouch || 0;
+    const goldR = m.soulForge?.gold_reserve || 0;
+    if (hpR) parts.push(`+${hpR * 8} HP`);
+    if (atkR) parts.push(`+${atkR * 2} ATK`);
+    if (mpR) parts.push(`+${mpR * 6} MP`);
+    if (potR) parts.push(`+${potR} Vial`);
+    if (goldR) parts.push(`+${goldR * 35}g`);
+    if (relR) parts.push(`+1 Relic`);
+    summaryEl.textContent = parts.length ? `Active Blessings: ${parts.join(" · ")}` : "Spend Soul Shards below for permanent power";
+  }
 
   const tabBlessings = document.getElementById("btn-sanctum-tab-blessings");
   const tabForge = document.getElementById("btn-sanctum-tab-forge");
@@ -2227,7 +2350,7 @@ export function openHeroDialog(onSelectHero, onBack = null) {
 
   const heroOrder = ["mage", "gilded", "ranger", "reaver"];
   const heroBtns = { mage: mageBtn, gilded: gildedBtn, ranger: rangerBtn, reaver: reaverBtn };
-  let selectedHero = "reaver"; // Spotlight the NEW v1.4.0 hero in center on open
+  let selectedHero = HERO_CLASSES[runtime.meta?.lastHeroClass] ? runtime.meta.lastHeroClass : "reaver";
   const attackFlash = { mage: 0, gilded: 0, ranger: 0, reaver: 0 };
   let frame = 0;
   let lastTick = performance.now();
@@ -2343,6 +2466,48 @@ export function openHeroDialog(onSelectHero, onBack = null) {
   rafId = requestAnimationFrame(tickPreview);
 }
 
+export function mountLoadoutPresetStrip(containerEl, heroClass, getSelectedSlots, onApplyPreset) {
+  if (!containerEl) return;
+  const render = () => {
+    const presets = getClassPresets(heroClass);
+    containerEl.innerHTML = `<span class="preset-strip-label">Class Presets:</span>`;
+    presets.forEach((pr, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = `preset-pill${pr.loadout ? " has-data" : ""}`;
+
+      const loadBtn = document.createElement("button");
+      loadBtn.type = "button";
+      loadBtn.className = "preset-load-btn";
+      loadBtn.disabled = !pr.loadout;
+      loadBtn.textContent = pr.loadout ? pr.name : `${pr.name} (Empty)`;
+      loadBtn.title = pr.loadout ? `Load ${pr.name}` : "No saved preset yet";
+      loadBtn.addEventListener("click", () => {
+        if (!pr.loadout) return;
+        sfx.uiClick?.();
+        onApplyPreset([...pr.loadout]);
+        render();
+      });
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "preset-save-btn";
+      saveBtn.textContent = "Save";
+      saveBtn.title = `Save current 4 skills to ${pr.name}`;
+      saveBtn.addEventListener("click", () => {
+        const cur = getSelectedSlots();
+        if (!Array.isArray(cur) || cur.some((id) => !id)) return;
+        saveClassPreset(heroClass, idx, cur);
+        sfx.loot?.();
+        render();
+      });
+
+      wrap.append(loadBtn, saveBtn);
+      containerEl.appendChild(wrap);
+    });
+  };
+  render();
+}
+
 export function openLoadoutDialog(onConfirm, onBack, initialLoadout = null, heroClass = "gilded") {
   const dlg = document.getElementById("loadout-dialog");
   if (!dlg) return;
@@ -2407,6 +2572,18 @@ export function openLoadoutDialog(onConfirm, onBack, initialLoadout = null, hero
   };
 
   renderLoadout();
+  mountLoadoutPresetStrip(
+    document.getElementById("loadout-preset-strip"),
+    resolvedClass,
+    () => selectedSlots,
+    (loaded) => {
+      slotPools.forEach((pool, idx) => {
+        const match = pool.find((sp) => sp.id === loaded[idx] || loaded.includes(sp.id));
+        if (match) selectedSlots[idx] = match.id;
+      });
+      renderLoadout();
+    }
+  );
   dlg.showModal();
 }
 

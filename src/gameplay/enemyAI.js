@@ -180,8 +180,8 @@ export function startBossMatch(boss, lockDoorNow = true) {
   const s = runtime.state;
   if (s.bossFightStarted) return;
   s.bossFightStarted = true;
-  s.bossIntroDuration = 2.65;
-  s.bossIntroTimer = 2.65;
+  s.bossIntroDuration = 3.0;
+  s.bossIntroTimer = 3.0;
   s.bossIntroSlamDone = false;
   s.bossIntroBossId = boss.id;
   boss.z = 165;

@@ -56,6 +56,10 @@ export function loadMeta() {
     endlessBestFloor: 0,
     victories: 0,
     lastSeenPatchVersion: "",
+    lastHeroClass: "gilded",
+    lastLoadout: null,
+    classPresets: {},
+    tutorialCompleted: false,
     settings: {
       sfxLevel: "high",
       musicLevel: "low",
@@ -66,6 +70,7 @@ export function loadMeta() {
       graphicsQuality: "high",
       compactNumbers: true,
       autoPickupConsumables: true,
+      autoPickupEquipment: false,
     },
   };
   if (!loaded || typeof loaded !== "object") return base;
@@ -88,6 +93,30 @@ export function saveMeta(nextMeta = runtime.meta) {
 }
 
 runtime.meta = loadMeta();
+
+export function getClassPresets(heroClass = "gilded") {
+  const cls = heroClass === "paladin" ? "gilded" : (heroClass || "gilded");
+  const all = (runtime.meta.classPresets && typeof runtime.meta.classPresets === "object") ? runtime.meta.classPresets : {};
+  const list = Array.isArray(all[cls]) ? all[cls] : [];
+  return [0, 1, 2].map((i) => {
+    const entry = list[i];
+    return entry && Array.isArray(entry.loadout) && entry.loadout.length === 4
+      ? { name: entry.name || `Preset ${i + 1}`, loadout: [...entry.loadout] }
+      : { name: `Preset ${i + 1}`, loadout: null };
+  });
+}
+
+export function saveClassPreset(heroClass, slotIndex, loadout) {
+  if (!Array.isArray(loadout) || loadout.length !== 4 || slotIndex < 0 || slotIndex > 2) return;
+  const cls = heroClass === "paladin" ? "gilded" : (heroClass || "gilded");
+  if (!runtime.meta.classPresets || typeof runtime.meta.classPresets !== "object") {
+    runtime.meta.classPresets = {};
+  }
+  const presets = getClassPresets(cls);
+  presets[slotIndex] = { name: `Preset ${slotIndex + 1}`, loadout: [...loadout] };
+  runtime.meta.classPresets[cls] = presets;
+  saveMeta();
+}
 
 const HISTORY_DB_NAME = "shattered_crown_db";
 const HISTORY_STORE = "run_history";
@@ -185,7 +214,7 @@ export function archiveAbandonedRun(saved) {
 
 export function saveRun() {
   const s = runtime.state;
-  if (!s || s.isPvp || s.runEnded || s.dyingTimer > 0 || !s.startedByUser) return;
+  if (!s || s.isPvp || s.isTutorial || s.runEnded || s.dyingTimer > 0 || !s.startedByUser) return;
   try {
     const snapshot = {
       floor: s.floor,
@@ -885,7 +914,9 @@ export function spawnGroundItem(itemTpl, x, y, options = {}) {
 
 export function giveOrDropItem(itemTpl, x, y, options = {}) {
   const qty = options.qty || itemTpl?.qty || 1;
-  if (addItemToInventory(itemTpl, qty, { silentFull: true })) {
+  const isConsumable = itemTpl?.type === "consumable";
+  const allowAutoEquip = runtime.meta?.settings?.autoPickupEquipment === true;
+  if ((isConsumable || allowAutoEquip) && addItemToInventory(itemTpl, qty, { silentFull: true })) {
     return true;
   }
   spawnGroundItem(itemTpl, x, y, {

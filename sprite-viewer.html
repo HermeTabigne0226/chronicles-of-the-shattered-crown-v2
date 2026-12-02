@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shattered Crown — Sprite &amp; VFX Sandbox Viewer</title>
+  <style>
+    :root {
+      --bg: #0b0e16;
+      --panel: #121726;
+      --panel-2: #181f33;
+      --border: #28324e;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --gold: #facc15;
+      --accent: #38bdf8;
+      --crimson: #f43f5e;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .sidebar-header {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.02em;
+      margin: 0 0 8px;
+    }
+
+    .search-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 10px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: rgba(250, 204, 21, 0.14);
+      border-color: var(--gold);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .asset-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .asset-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 7px 9px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .asset-item:hover {
+      background: var(--panel-2);
+    }
+
+    .asset-item.active {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--accent);
+    }
+
+    .asset-name {
+      font-weight: 600;
+      font-size: 12.5px;
+      word-break: break-word;
+    }
+
+    .asset-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .empty-state {
+      padding: 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-group h2 {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    .title-group span {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .pill-btn, .ctrl-btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: rgba(250, 204, 21, 0.16);
+      border-color: var(--gold);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .ctrl-btn:hover, .pill-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .stage-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 220px;
+      background: #06080d;
+      overflow: hidden;
+    }
+
+    #preview-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      image-rendering: pixelated;
+    }
+
+    #preview-canvas:active {
+      cursor: grabbing;
+    }
+
+    .controls-bar {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    select, input[type="range"] {
+      accent-color: var(--gold);
+    }
+
+    select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 6px;
+      font-size: 12px;
+    }
+
+    .chk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sheet-strip {
+      background: #0d111b;
+      border-top: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sheet-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .meta-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .meta-items b {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .sheet-canvas-box {
+      overflow-x: auto;
+      padding: 4px 0;
+    }
+
+    #sheet-canvas {
+      display: block;
+      image-rendering: pixelated;
+      cursor: pointer;
+      background: repeating-conic-gradient(#171c29 0% 25%, #1e2536 0% 50%) 50% / 16px 16px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    @media (max-width: 760px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 220px 1fr;
+      }
+      .sidebar {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1 class="sidebar-title">Sprite &amp; VFX Sandbox</h1>
+        <input id="search-input" class="search-input" type="search" placeholder="Filter heroes, enemies, VFX..." />
+      </div>
+      <div id="category-tabs" class="tabs">
+        <button type="button" class="tab-btn active" data-cat="all">All</button>
+        <button type="button" class="tab-btn" data-cat="heroes">Heroes</button>
+        <button type="button" class="tab-btn" data-cat="enemies">Enemies</button>
+        <button type="button" class="tab-btn" data-cat="vfx">VFX</button>
+        <button type="button" class="tab-btn" data-cat="props">Props/Tiles</button>
+        <button type="button" class="tab-btn" data-cat="items">Items</button>
+      </div>
+      <div id="asset-list" class="asset-list"></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="title-group">
+          <h2 id="selected-title">Loading...</h2>
+          <span id="selected-subtitle"></span>
+        </div>
+        <div id="state-pills" class="pill-row"></div>
+        <div id="context-toggles" class="pill-row"></div>
+      </header>
+
+      <div class="stage-wrap">
+        <canvas id="preview-canvas"></canvas>
+      </div>
+
+      <section class="controls-bar">
+        <div class="ctrl-row">
+          <button type="button" id="btn-play" class="ctrl-btn">Pause</button>
+          <button type="button" id="btn-prev" class="ctrl-btn" title="Previous Frame (Left Arrow)">-1f</button>
+          <button type="button" id="btn-next" class="ctrl-btn" title="Next Frame (Right Arrow)">+1f</button>
+          <div class="ctrl-group" style="flex:1; min-width: 150px;">
+            <input id="frame-scrubber" type="range" min="0" max="0" value="0" style="flex:1;" />
+            <span id="frame-label">1 / 1</span>
+          </div>
+          <div class="ctrl-group">
+            <input id="fps-range" type="range" min="1" max="30" value="10" style="width:80px;" />
+            <span id="fps-label">10 FPS</span>
+          </div>
+          <label class="chk-pill"><input id="chk-loop" type="checkbox" checked /> Loop</label>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-group">
+            <span>BG</span>
+            <select id="bg-select">
+              <option value="dungeon" selected>Dungeon Catacombs</option>
+              <option value="act4">Act IV Arcane</option>
+              <option value="void">Dark Void (#06080d)</option>
+              <option value="checker">Checkerboard</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <span>Zoom</span>
+            <select id="zoom-select">
+              <option value="1">1x (In-Game)</option>
+              <option value="2">2x</option>
+              <option value="3" selected>3x</option>
+              <option value="4">4x</option>
+              <option value="6">6x</option>
+              <option value="8">8x</option>
+            </select>
+          </div>
+          <button type="button" id="btn-reset-pan" class="ctrl-btn">Center</button>
+          <label class="chk-pill"><input id="chk-shadow" type="checkbox" checked /> Shadow</label>
+          <label class="chk-pill"><input id="chk-torch" type="checkbox" checked /> Torch Glow</label>
+          <label class="chk-pill"><input id="chk-grid" type="checkbox" checked /> 32px Tile</label>
+          <label class="chk-pill"><input id="chk-flip" type="checkbox" /> Flip X (F)</label>
+          <div class="ctrl-group">
+            <span>Aim</span>
+            <input id="aim-range" type="range" min="-180" max="180" value="0" style="width:76px;" />
+            <span id="aim-label">0°</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="sheet-wrap" class="sheet-strip">
+        <div class="sheet-header">
+          <div class="meta-items">
+            <span>Key: <b id="meta-key">—</b></span>
+            <span>Img: <b id="meta-img-size">—</b></span>
+            <span>Frame: <b id="meta-frame-size">—</b></span>
+            <span>Grid: <b id="meta-grid">—</b></span>
+            <span>Frames: <b id="meta-frames">—</b></span>
+            <span>Path: <b id="meta-path">—</b></span>
+          </div>
+          <button type="button" id="btn-copy-path" class="ctrl-btn">Copy Path</button>
+        </div>
+        <div class="sheet-canvas-box">
+          <canvas id="sheet-canvas"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./src/dev/spriteViewer.js"></script>
+</body>
+</html>

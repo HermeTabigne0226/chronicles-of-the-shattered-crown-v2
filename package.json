@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "sync": "node scripts/sync-www.js",
+    "sync": "npm run build && node scripts/sync-www.js",
     "serve": "node server.js",
     "test": "node scripts/check-syntax.js && node --test tests/*.test.mjs"
   },

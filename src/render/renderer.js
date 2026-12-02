@@ -18,134 +18,11 @@ import {
 } from "../core/state.js";
 import { syncPvpIntroTimer } from "../pvp/pvp.js";
 import { updateSimulation } from "../gameplay/world.js";
+import { PROJ_SHEET_MAP, VFX_SHEET_META } from "./vfxMeta.js";
 
 export const renderHooks = {
   updateCooldownUI: null,
   updateUI: null,
-};
-
-const VFX_SHEET_META = {
-  vfx_arcane_beam: { fw: 168, fh: 64, cols: 8, frames: 8 },
-  vfx_arcane_orb: { fw: 128, fh: 52, cols: 8, frames: 27 },
-  vfx_blink_dash: { fw: 128, fh: 48, cols: 8, frames: 22 },
-  vfx_mana_shield: { fw: 80, fh: 76, cols: 8, frames: 20 },
-  vfx_fireball_impact: { fw: 96, fh: 64, cols: 8, frames: 15 },
-  vfx_meteor_strike: { fw: 96, fh: 96, cols: 8, frames: 26 },
-  vfx_chain_lightning: { fw: 180, fh: 72, cols: 8, frames: 14 },
-  vfx_fireball_flight: { fw: 72, fh: 32, cols: 6, frames: 6 },
-  vfx_ice_shard: { fw: 112, fh: 48, cols: 8, frames: 19 },
-  vfx_lightning_bolt: { fw: 72, fh: 32, cols: 8, frames: 10 },
-  vfx_holy_lance: { fw: 72, fh: 28, cols: 8, frames: 8 },
-  vfx_magic_missile: { fw: 156, fh: 60, cols: 8, frames: 28 },
-  vfx_arcane_burst: { fw: 72, fh: 72, cols: 8, frames: 20 },
-  vfx_pyro_beam: { fw: 128, fh: 48, cols: 8, frames: 16 },
-  vfx_inferno_pillar: { fw: 48, fh: 80, cols: 8, frames: 16 },
-  vfx_glacial_blizzard: { fw: 80, fh: 56, cols: 8, frames: 16 },
-  vfx_freeze_encase: { fw: 56, fh: 64, cols: 8, frames: 20 },
-  vfx_fire_explosion: { fw: 64, fh: 64, cols: 4, frames: 16 },
-  vfx_void_rift: { fw: 64, fh: 94, cols: 8, frames: 24 },
-  vfx_storm_field: { fw: 124, fh: 129, cols: 8, frames: 24 },
-  vfx_thunderclap: { fw: 128, fh: 112, cols: 8, frames: 11 },
-  vfx_gravity_well: { fw: 112, fh: 100, cols: 8, frames: 24 },
-  vfx_thorn_shot: { fw: 64, fh: 28, cols: 8, frames: 8 },
-  vfx_vine_snare: { fw: 56, fh: 56, cols: 8, frames: 19 },
-  vfx_leaf_storm: { fw: 80, fh: 56, cols: 8, frames: 18 },
-  vfx_water_bolt: { fw: 56, fh: 28, cols: 8, frames: 6 },
-  vfx_lightning_impact: { fw: 64, fh: 64, cols: 8, frames: 12 },
-  vfx_holy_impact: { fw: 72, fh: 72, cols: 8, frames: 17 },
-  vfx_water_impact: { fw: 72, fh: 52, cols: 8, frames: 18 },
-  vfx_thorn_impact: { fw: 64, fh: 40, cols: 8, frames: 17 },
-  vfx_frost_explosion: { fw: 136, fh: 104, cols: 8, frames: 25 },
-  vfx_ground_slam: { fw: 128, fh: 64, cols: 8, frames: 19 },
-  vfx_sonic_boom: { fw: 128, fh: 96, cols: 8, frames: 16 },
-  vfx_greatsword_sweep: { fw: 104, fh: 64, cols: 8, frames: 15 },
-  vfx_quickdraw_slash: { fw: 104, fh: 64, cols: 8, frames: 11 },
-  vfx_sword_combo: { fw: 104, fh: 64, cols: 8, frames: 14 },
-  vfx_holy_sword_fall: { fw: 104, fh: 112, cols: 8, frames: 14 },
-  vfx_shield_bubble: { fw: 72, fh: 88, cols: 8, frames: 16 },
-  vfx_shadow_step: { fw: 96, fh: 60, cols: 8, frames: 22 },
-  vfx_shadow_spikes: { fw: 136, fh: 64, cols: 8, frames: 22 },
-  vfx_soul_drain: { fw: 96, fh: 48, cols: 8, frames: 23 },
-  vfx_holy_smite: { fw: 80, fh: 120, cols: 8, frames: 14 },
-  vfx_holy_heal: { fw: 64, fh: 96, cols: 8, frames: 21 },
-  vfx_spin_slash: { fw: 120, fh: 72, cols: 8, frames: 14 },
-  vfx_spear_thrust: { fw: 72, fh: 32, cols: 8, frames: 10 },
-  vfx_shockwave_ring: { fw: 120, fh: 52, cols: 8, frames: 16 },
-  vfx_air_burst: { fw: 112, fh: 74, cols: 8, frames: 17 },
-  vfx_wind_blade: { fw: 96, fh: 44, cols: 8, frames: 16 },
-  vfx_bloom_heal: { fw: 56, fh: 64, cols: 8, frames: 22 },
-  vfx_arrow_flight: { fw: 51, fh: 15, cols: 8, frames: 8 },
-  vfx_arrow_impact: { fw: 64, fh: 32, cols: 8, frames: 17 },
-  vfx_divine_beam: { fw: 48, fh: 96, cols: 8, frames: 19 },
-  vfx_holy_nova: { fw: 128, fh: 108, cols: 8, frames: 25 },
-  vfx_rapier_flurry: { fw: 64, fh: 48, cols: 8, frames: 16 },
-  vfx_regen_aura: { fw: 48, fh: 64, cols: 8, frames: 16 },
-  vfx_power_up_aura: { fw: 56, fh: 56, cols: 8, frames: 14 },
-  vfx_poisoned_aura: { fw: 64, fh: 80, cols: 8, frames: 18 },
-  vfx_piercing_lance: { fw: 72, fh: 28, cols: 8, frames: 8 },
-  vfx_poison_dart: { fw: 96, fh: 40, cols: 8, frames: 18 },
-  vfx_electrified_aura: { fw: 48, fh: 56, cols: 8, frames: 14 },
-  vfx_magic_motes: { fw: 64, fh: 64, cols: 8, frames: 24 },
-  ambient_crystal_glow: { fw: 32, fh: 40, cols: 8, frames: 24 },
-  ambient_rising_embers: { fw: 64, fh: 96, cols: 8, frames: 30 },
-  ambient_dust_motes: { fw: 96, fh: 96, cols: 8, frames: 32 },
-  vfx_reaver_sanguine_reap: { fw: 128, fh: 128, cols: 4, frames: 4 },
-  vfx_reaver_blood_lance: { fw: 128, fh: 128, cols: 4, frames: 4 },
-  vfx_reaver_crimson_vortex: { fw: 48, fh: 80, cols: 8, frames: 16 },
-  vfx_reaver_sanguine_chains: { fw: 128, fh: 128, cols: 4, frames: 4 },
-  vfx_reaver_pact_chalice: { fw: 40, fh: 48, cols: 8, frames: 13 },
-  vfx_reaver_hematic_shroud: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_reaver_shroud_ground: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_reaver_shroud_behind: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_reaver_shroud_front: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_reaver_shroud_glow: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_blood_splat: { fw: 128, fh: 120, cols: 8, frames: 16 },
-  vfx_bleeding: { fw: 40, fh: 56, cols: 8, frames: 20 },
-  vfx_reaver_crimson_eclipse: { fw: 128, fh: 128, cols: 16, frames: 36 },
-  vfx_blood_ritual_circle: { fw: 128, fh: 128, cols: 32, frames: 32 },
-  vfx_bat_swarm: { fw: 128, fh: 128, cols: 28, frames: 28 },
-  vfx_reaver_feast_warlock: { fw: 128, fh: 128, cols: 4, frames: 4 },
-  vfx_dark_1: { fw: 40, fh: 32, cols: 10, frames: 20 },
-  vfx_dark_2: { fw: 48, fh: 64, cols: 16, frames: 16 },
-  vfx_reaver_slash_1: { fw: 96, fh: 92, cols: 8, frames: 16 },
-  vfx_reaver_slash_2: { fw: 120, fh: 72, cols: 8, frames: 14 },
-  vfx_reaver_slash_3: { fw: 96, fh: 92, cols: 8, frames: 16 },
-  vfx_reaver_wave: { fw: 128, fh: 128, cols: 5, frames: 9 },
-  vfx_reaver_chain_lash: { fw: 96, fh: 40, cols: 8, frames: 8 },
-  vfx_reaver_chain_bind: { fw: 64, fh: 56, cols: 8, frames: 21 },
-  vfx_doom_mark: { fw: 44, fh: 67, cols: 8, frames: 20 },
-  vfx_reaver_blood_vfx1: { fw: 128, fh: 128, cols: 5, frames: 10 },
-  vfx_reaver_blood_vfx2: { fw: 128, fh: 128, cols: 12, frames: 12 },
-  vfx_reaver_blood_vfx3: { fw: 128, fh: 128, cols: 4, frames: 4 },
-  vfx_reaver_blood_vfx4: { fw: 128, fh: 128, cols: 5, frames: 10 },
-  vfx_reaver_blood_loop: { fw: 128, fh: 128, cols: 5, frames: 5 },
-  vfx_reaver_new_vfx1_start: { fw: 128, fh: 128, cols: 8, frames: 8 },
-  vfx_reaver_new_vfx1_end: { fw: 128, fh: 128, cols: 6, frames: 6 },
-  vfx_reaver_hw_1: { fw: 128, fh: 128, cols: 5, frames: 7 },
-  vfx_reaver_hw_2: { fw: 256, fh: 128, cols: 6, frames: 27 },
-  vfx_reaver_hw_3: { fw: 256, fh: 128, cols: 4, frames: 8 },
-  vfx_reaver_hw_4: { fw: 256, fh: 128, cols: 5, frames: 5 },
-  vfx_reaver_hw_5: { fw: 256, fh: 128, cols: 5, frames: 5 },
-  vfx_reaver_hw_6: { fw: 256, fh: 128, cols: 4, frames: 9 },
-  vfx_reaver_hw_7: { fw: 128, fh: 128, cols: 6, frames: 6 },
-};
-
-const PROJ_SHEET_MAP = {
-  magic_missile: { key: "vfx_magic_missile", dw: 44, dh: 20 },
-  fireball: { key: "vfx_fireball_flight", dw: 40, dh: 18 },
-  ice_shard: { key: "vfx_ice_shard", dw: 44, dh: 20 },
-  frost_orb: { key: "vfx_ice_shard", dw: 44, dh: 20 },
-  lightning_bolt: { key: "vfx_lightning_bolt", dw: 42, dh: 18 },
-  holy_lance: { key: "vfx_holy_lance", dw: 44, dh: 18 },
-  sun_orb: { key: "vfx_holy_lance", dw: 44, dh: 18 },
-  water_bolt: { key: "vfx_water_bolt", dw: 38, dh: 18 },
-  arcane_orb: { key: "vfx_arcane_orb", dw: 48, dh: 22 },
-  void_orb: { key: "vfx_arcane_orb", dw: 48, dh: 22 },
-  thorn_shot: { key: "vfx_poison_dart", dw: 46, dh: 19 },
-  arrow_volley: { key: "vfx_arrow_flight", dw: 36, dh: 12 },
-  piercing_shot: { key: "vfx_piercing_lance", dw: 54, dh: 21 },
-  blood_wave: { key: "vfx_reaver_wave", dw: 74, dh: 74, filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)" },
-  blood_wraith: { key: "vfx_doom_mark", dw: 36, dh: 54, filter: "sepia(1) saturate(8) hue-rotate(-48deg) brightness(1.0) contrast(1.2)" },
 };
 
 let cachedTorchGlow = null;
@@ -161,6 +38,37 @@ function getTorchGlowCanvas() {
   gctx.fillStyle = grad;
   gctx.fillRect(0, 0, 92, 92);
   cachedTorchGlow = c;
+  return c;
+}
+
+let cachedBossArenaTile = null;
+function getBossArenaTileCanvas() {
+  if (cachedBossArenaTile) return cachedBossArenaTile;
+  const c = document.createElement("canvas");
+  c.width = 16;
+  c.height = 16;
+  const g = c.getContext("2d");
+  g.fillStyle = "#262e40";
+  g.fillRect(0, 0, 16, 16);
+  g.fillStyle = "#2c364b";
+  g.fillRect(2, 2, 12, 12);
+  g.fillStyle = "#242c3d";
+  g.fillRect(4, 4, 8, 8);
+  g.fillStyle = "#36425c";
+  g.fillRect(1, 1, 14, 1);
+  g.fillRect(1, 1, 1, 14);
+  g.fillStyle = "#181e2b";
+  g.fillRect(1, 14, 14, 1);
+  g.fillRect(14, 1, 1, 14);
+  g.fillStyle = "#10141f";
+  g.fillRect(0, 0, 16, 1);
+  g.fillRect(0, 0, 1, 16);
+  g.fillStyle = "#4b5875";
+  g.fillRect(2, 2, 1, 1);
+  g.fillRect(13, 2, 1, 1);
+  g.fillRect(2, 13, 1, 1);
+  g.fillRect(13, 13, 1, 1);
+  cachedBossArenaTile = c;
   return c;
 }
 
@@ -203,6 +111,8 @@ export function render(ts) {
   }
 }
 
+let camLookX = 0;
+let camLookY = 0;
 let perfFrames = 0;
 let perfAccum = 0;
 let lastCooldownUiTs = 0;
@@ -254,15 +164,14 @@ export function renderFrame(ts) {
   }
 
   const getBossIntroBlend = () => {
-    const dur = s.bossIntroDuration || 2.65;
-    const elapsed = Math.max(0, dur - s.bossIntroTimer);
-    let raw = 1;
-    if (elapsed < 0.45) raw = elapsed / 0.45;
-    else if (s.bossIntroTimer < 0.55) raw = Math.max(0, s.bossIntroTimer / 0.55);
-    // Smoothstep ease-in-out
-    return raw * raw * (3 - 2 * raw);
+    if (s.bossIntroTimer <= 0.65) {
+      const t = Math.max(0, Math.min(1, s.bossIntroTimer / 0.65));
+      return t * t * (3 - 2 * t); // Smooth ease-in-out return to Hero
+    }
+    return 1; // Center immediately on Boss when entering the Boss Chamber
   };
 
+  let bossIntroBlend = 0;
   if (isMobileLayout()) {
     const vw = window.innerWidth || 800;
     const vh = window.innerHeight || 360;
@@ -277,9 +186,9 @@ export function renderFrame(ts) {
     if (s.bossIntroTimer > 0) {
       const introBoss = (lvl.enemies || []).find((e) => e.isBoss && e.hp > 0);
       if (introBoss) {
-        const blend = getBossIntroBlend();
-        focusX = focusX + (introBoss.x * TILE_SIZE - focusX) * blend;
-        focusY = focusY + ((introBoss.y * TILE_SIZE + 18) - focusY) * blend;
+        bossIntroBlend = getBossIntroBlend();
+        focusX = focusX + (introBoss.x * TILE_SIZE - focusX) * bossIntroBlend;
+        focusY = focusY + ((introBoss.y * TILE_SIZE + 28) - focusY) * bossIntroBlend;
       }
     } else if (s.camReveal) {
       const cr = s.camReveal;
@@ -289,6 +198,14 @@ export function renderFrame(ts) {
       else if (cr.timer < 0.5) blend = Math.max(0, cr.timer / 0.5);
       focusX = focusX + (cr.targetX * TILE_SIZE - focusX) * blend;
       focusY = focusY + (cr.targetY * TILE_SIZE - focusY) * blend;
+    } else if (!s.isPvp) {
+      const targetLookX = s.player.vx ? Math.sign(s.player.vx) * 14 : (s.player.facingLeft ? -10 : 10);
+      const targetLookY = s.player.vy ? Math.sign(s.player.vy) * 9 : 0;
+      const lerpAmt = Math.min(1, dt * 4.5);
+      camLookX += (targetLookX - camLookX) * lerpAmt;
+      camLookY += (targetLookY - camLookY) * lerpAmt;
+      focusX += camLookX;
+      focusY += camLookY;
     }
     camera.x = focusX - canvas.width / 2;
     camera.y = focusY - canvas.height / 2;
@@ -304,15 +221,16 @@ export function renderFrame(ts) {
     if (s.bossIntroTimer > 0) {
       const introBoss = (lvl.enemies || []).find((e) => e.isBoss && e.hp > 0);
       if (introBoss) {
-        const blend = getBossIntroBlend();
-        focusX = focusX + (introBoss.x * TILE_SIZE - focusX) * blend;
-        focusY = focusY + ((introBoss.y * TILE_SIZE + 26) - focusY) * blend;
+        bossIntroBlend = getBossIntroBlend();
+        focusX = focusX + (introBoss.x * TILE_SIZE - focusX) * bossIntroBlend;
+        focusY = focusY + ((introBoss.y * TILE_SIZE + 44) - focusY) * bossIntroBlend;
       }
     }
     camera.x = focusX - fullW / 2;
     camera.y = focusY - fullH / 2;
   }
 
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   const phaserWorld = Boolean(window.__phaserWorldActive);
   if (phaserWorld) {
@@ -323,7 +241,10 @@ export function renderFrame(ts) {
   }
 
   ctx.save();
-  const zoom = runtime.cameraZoom || 1;
+  const baseZoom = runtime.cameraZoom || 1;
+  const entryFrac = (s.floorEntryTimer || 0) > 0 ? Math.min(1, s.floorEntryTimer / (s.floorEntryMax || 0.85)) : 0;
+  const fallbackBossZoom = !phaserWorld && bossIntroBlend > 0 ? (1 + (isMobileLayout() ? 0.16 : 0.36) * bossIntroBlend) : 1;
+  const zoom = baseZoom * fallbackBossZoom * (1 + 0.13 * entryFrac * entryFrac);
   if (zoom !== 1) {
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.scale(zoom, zoom);
@@ -331,10 +252,11 @@ export function renderFrame(ts) {
   }
   ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
   const shakeSetting = runtime.meta.settings?.screenShake;
-  const shakeScale = (shakeSetting === false || shakeSetting === "off") ? 0 : shakeSetting === "low" ? 0.45 : 1;
+  const shakeScale = (shakeSetting === false || shakeSetting === "off") ? 0 : shakeSetting === "low" ? 0.28 : 0.55;
   if (shakeScale > 0 && s.shake > 0.2) {
-    const sx = (Math.random() - 0.5) * s.shake * 2 * shakeScale;
-    const sy = (Math.random() - 0.5) * s.shake * 2 * shakeScale;
+    const cappedShake = Math.min(7.5, s.shake);
+    const sx = (Math.random() - 0.5) * cappedShake * 1.6 * shakeScale;
+    const sy = (Math.random() - 0.5) * cappedShake * 1.6 * shakeScale;
     runtime.shakeOffset.x = sx;
     runtime.shakeOffset.y = sy;
     ctx.translate(sx, sy);
@@ -362,6 +284,76 @@ export function renderFrame(ts) {
   const viewMaxY = camera.y + canvas.height + 64;
 
   const pvpMapId = lvl.isPvp ? (lvl.pvpMap?.id ?? 0) : -1;
+
+  // Distant void outposts (isolated ruined tiles with flickering torches outside walls for abyssal depth)
+  if (!lvl.isPvp && Array.isArray(lvl.voidOutposts) && lvl.voidOutposts.length) {
+    const outQuad = lvl.mirrorFloorTileIdx ?? lvl.act?.floorTileIdx ?? 0;
+    const osX = (outQuad % 2) * 128;
+    const osY = Math.floor(outQuad / 2) * 128;
+    for (const vo of lvl.voidOutposts) {
+      if (vo.x < minTX - 1 || vo.x > maxTX + 1 || vo.y < minTY - 1 || vo.y > maxTY + 1) continue;
+      if (lvl.explored[vo.y]?.[vo.x]) continue;
+      const pDist = Math.hypot(vo.x + 0.5 - s.player.x, vo.y + 0.5 - s.player.y);
+      if (pDist > 12.5) continue;
+      const dx = vo.x * TILE_SIZE;
+      const dy = vo.y * TILE_SIZE;
+      const distAlpha = pDist <= 8 ? 0.58 : Math.max(0.18, 0.58 * (1 - (pDist - 8) / 4.5));
+      ctx.save();
+      ctx.globalAlpha = distAlpha;
+      // 3D Stone Pillar Shaft dropping down into the abyss beneath the platform
+      const shaftX = dx + 3;
+      const shaftW = TILE_SIZE - 6;
+      const shaftY = dy + TILE_SIZE - 2;
+      ctx.fillStyle = "#141926";
+      ctx.fillRect(shaftX, shaftY, shaftW, 18);
+      // Left lit 3D stone facet & right shaded facet
+      ctx.fillStyle = "#222a3d";
+      ctx.fillRect(shaftX, shaftY, Math.floor(shaftW * 0.62), 14);
+      ctx.fillStyle = "#0d111a";
+      ctx.fillRect(shaftX + Math.floor(shaftW * 0.62), shaftY, Math.ceil(shaftW * 0.38), 18);
+      // Pixel mortar courses on the 3D pillar shaft
+      ctx.fillStyle = "#090c12";
+      ctx.fillRect(shaftX, shaftY + 5, shaftW, 2);
+      ctx.fillRect(shaftX, shaftY + 11, shaftW, 2);
+      ctx.fillRect(shaftX + 10, shaftY, 2, 5);
+      ctx.fillRect(shaftX + 18, shaftY + 7, 2, 4);
+      // Abyssal fade at the base of the pillar
+      ctx.fillStyle = "rgba(6, 8, 13, 0.72)";
+      ctx.fillRect(shaftX, shaftY + 12, shaftW, 4);
+      ctx.fillStyle = "rgba(6, 8, 13, 0.94)";
+      ctx.fillRect(shaftX, shaftY + 16, shaftW, 4);
+
+      // Top 3D Platform Slab
+      if (tilesImg) {
+        ctx.drawImage(tilesImg, osX, osY, 128, 128, dx, dy, TILE_SIZE, TILE_SIZE);
+      } else {
+        ctx.fillStyle = "#1e2432";
+        ctx.fillRect(dx, dy, TILE_SIZE, TILE_SIZE);
+      }
+      ctx.fillStyle = "rgba(6, 8, 13, 0.46)";
+      ctx.fillRect(dx, dy, TILE_SIZE, TILE_SIZE);
+      // Beveled 3D top rim & front lip on the stone slab
+      ctx.fillStyle = "rgba(226, 232, 240, 0.16)";
+      ctx.fillRect(dx, dy, TILE_SIZE, 2);
+      ctx.fillRect(dx, dy, 2, TILE_SIZE);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.fillRect(dx, dy + TILE_SIZE - 3, TILE_SIZE, 3);
+      ctx.fillRect(dx + TILE_SIZE - 2, dy, 2, TILE_SIZE);
+
+      // Torch shadow + sprite on the 3D pedestal
+      ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+      ctx.beginPath();
+      ctx.ellipse(dx + TILE_SIZE * 0.5, dy + TILE_SIZE * 0.68, 6, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (assets.torch_stand) {
+        ctx.drawImage(assets.torch_stand, dx + 4, dy, TILE_SIZE - 8, TILE_SIZE - 8);
+      }
+      const glowAlpha = (0.18 + Math.sin(ts * 0.01 + (vo.phase || 0)) * 0.05) * (distAlpha / 0.58);
+      ctx.globalAlpha = glowAlpha;
+      ctx.drawImage(getTorchGlowCanvas(), dx - 30, dy - 34);
+      ctx.restore();
+    }
+  }
   const PVP_TILE_THEMES = [
     { floorTint: "rgba(22, 101, 52, 0.34)", wallTint: "rgba(20, 83, 45, 0.44)", detailA: "rgba(74, 222, 128, 0.38)", detailB: "rgba(21, 128, 61, 0.52)", wallEdge: "rgba(74, 222, 128, 0.28)", ambient: "rgba(16, 185, 129, 0.07)" },
     { floorTint: "rgba(154, 52, 18, 0.36)", wallTint: "rgba(124, 45, 18, 0.48)", detailA: "rgba(251, 146, 60, 0.42)", detailB: "rgba(250, 204, 21, 0.32)", wallEdge: "rgba(251, 146, 60, 0.32)", ambient: "rgba(249, 115, 22, 0.08)" },
@@ -379,13 +371,23 @@ export function renderFrame(ts) {
       const dy = y * TILE_SIZE;
 
       if (!phaserWorld) {
-        if (tilesImg) {
+        const bossRoom = lvl.isBossFloor && lvl.rooms?.length ? lvl.rooms[lvl.rooms.length - 1] : null;
+        const isBossArenaFloor =
+          Boolean(bossRoom) &&
+          tile !== TILE.WALL &&
+          x >= bossRoom.x &&
+          x < bossRoom.x + bossRoom.w &&
+          y >= bossRoom.y &&
+          y < bossRoom.y + bossRoom.h;
+        if (isBossArenaFloor) {
+          ctx.drawImage(getBossArenaTileCanvas(), 0, 0, 16, 16, dx, dy, TILE_SIZE, TILE_SIZE);
+        } else if (tilesImg) {
           const quad = tile === TILE.WALL ? 2 : (lvl.mirrorFloorTileIdx ?? lvl.act.floorTileIdx);
           const sx = (quad % 2) * 128;
           const sy = Math.floor(quad / 2) * 128;
           ctx.drawImage(tilesImg, sx, sy, 128, 128, dx, dy, TILE_SIZE, TILE_SIZE);
           if (tile === TILE.WALL) {
-            ctx.fillStyle = lvl.act?.id === 4 ? "rgba(4, 6, 12, 0.68)" : "rgba(4, 6, 12, 0.54)";
+            ctx.fillStyle = lvl.act?.id === 4 ? "rgba(4, 6, 12, 0.45)" : "rgba(4, 6, 12, 0.34)";
             ctx.fillRect(dx, dy, TILE_SIZE, TILE_SIZE);
             ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
             ctx.fillRect(dx, dy + TILE_SIZE - 3, TILE_SIZE, 3);
@@ -458,6 +460,35 @@ export function renderFrame(ts) {
               ctx.fillRect(dx + 18, dy + 20, 2, 3);
             }
           }
+        }
+      }
+
+      if (tile === TILE.WALL) {
+        const floorN = y > 0 && lvl.grid[y - 1]?.[x] !== TILE.WALL;
+        const floorS = y < MAP_H - 1 && lvl.grid[y + 1]?.[x] !== TILE.WALL;
+        const floorW = x > 0 && lvl.grid[y]?.[x - 1] !== TILE.WALL;
+        const floorE = x < MAP_W - 1 && lvl.grid[y]?.[x + 1] !== TILE.WALL;
+
+        // Subtle tile-blended wall-to-floor outline & soft ambient occlusion
+        if (floorS) {
+          ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+          ctx.fillRect(dx, dy + TILE_SIZE - 2, TILE_SIZE, 2);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+          ctx.fillRect(dx, dy + TILE_SIZE, TILE_SIZE, 4);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
+          ctx.fillRect(dx, dy + TILE_SIZE + 4, TILE_SIZE, 4);
+        }
+        if (floorN) {
+          ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+          ctx.fillRect(dx, dy, TILE_SIZE, 2);
+        }
+        if (floorW) {
+          ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+          ctx.fillRect(dx - 2, dy, 3, TILE_SIZE);
+        }
+        if (floorE) {
+          ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+          ctx.fillRect(dx + TILE_SIZE - 1, dy, 3, TILE_SIZE);
         }
       }
 
@@ -627,6 +658,7 @@ export function renderFrame(ts) {
     }
   }
 
+  const phaserProps = Boolean(window.__phaserPropsActive);
   for (const pr of lvl.props) {
     if (!lvl.explored[pr.y]?.[pr.x]) continue;
     const px = pr.x * TILE_SIZE;
@@ -651,16 +683,18 @@ export function renderFrame(ts) {
         ctx.fill();
       }
       ctx.globalAlpha = pr.used ? 0.88 : 1;
-      if (img) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, px - 2, py - 5, 36, 36);
-      } else {
-        ctx.fillStyle = "#475569";
-        ctx.fillRect(px + 8, py + 12, 16, 14);
-        ctx.fillStyle = pr.used ? "#64748b" : col;
-        ctx.beginPath();
-        ctx.arc(px + 16, py + 10, 5, 0, Math.PI * 2);
-        ctx.fill();
+      if (!phaserProps) {
+        if (img) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(img, px - 2, py - 5, 36, 36);
+        } else {
+          ctx.fillStyle = "#475569";
+          ctx.fillRect(px + 8, py + 12, 16, 14);
+          ctx.fillStyle = pr.used ? "#64748b" : col;
+          ctx.beginPath();
+          ctx.arc(px + 16, py + 10, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       if (!pr.used) {
         ctx.globalAlpha = 1;
@@ -680,14 +714,16 @@ export function renderFrame(ts) {
       ctx.beginPath();
       ctx.arc(px + 16, py + 18, 16, 0, Math.PI * 2);
       ctx.fill();
-      if (assets.anvil_forge) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(assets.anvil_forge, px - 2, py - 4, 36, 36);
-      } else {
-        ctx.fillStyle = "#334155";
-        ctx.fillRect(px + 7, py + 16, 18, 9);
-        ctx.fillStyle = "#94a3b8";
-        ctx.fillRect(px + 4, py + 11, 24, 6);
+      if (!phaserProps) {
+        if (assets.anvil_forge) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(assets.anvil_forge, px - 2, py - 4, 36, 36);
+        } else {
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(px + 7, py + 16, 18, 9);
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillRect(px + 4, py + 11, 24, 6);
+        }
       }
       ctx.fillStyle = "#fb923c";
       ctx.font = "bold 8px sans-serif";
@@ -726,13 +762,49 @@ export function renderFrame(ts) {
         }
         ctx.restore();
       } else if (pr.kind === "door") ctx.drawImage(img, px, py, TILE_SIZE, TILE_SIZE);
-      else ctx.drawImage(img, px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-      if (pr.kind === "torch" && lvl.visible[pr.y][pr.x]) {
-        const flicker = 0.14 + Math.sin(ts * 0.012 + pr.x) * 0.045;
-        ctx.save();
-        ctx.globalAlpha = flicker;
-        ctx.drawImage(getTorchGlowCanvas(), px - 30, py - 36);
-        ctx.restore();
+      else if (pr.kind === "torch") {
+        const wallN = lvl.grid[pr.y - 1]?.[pr.x] === TILE.WALL;
+        const wallS = lvl.grid[pr.y + 1]?.[pr.x] === TILE.WALL;
+        const wallW = lvl.grid[pr.y]?.[pr.x - 1] === TILE.WALL;
+        const wallE = lvl.grid[pr.y]?.[pr.x + 1] === TILE.WALL;
+        let tx = px + 2;
+        let ty = py + 2;
+        if (wallN) ty -= 17;
+        else if (wallS) ty += 4;
+        if (wallW) tx -= 9;
+        else if (wallE) tx += 9;
+
+        const cxTorch = tx + (TILE_SIZE - 4) * 0.5;
+        const cyTorch = ty + (TILE_SIZE - 4) * 0.5;
+        // Draw wall-mount iron bracket & depth shadow when mounted on/above a wall
+        if (wallN || wallW || wallE) {
+          ctx.save();
+          // Cast depth shadow down the wall face
+          ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+          ctx.beginPath();
+          ctx.ellipse(cxTorch, cyTorch + 12, 5.5, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Iron mounting plate & sconce arm
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(Math.round(cxTorch - 4), Math.round(cyTorch + 3), 8, 7);
+          ctx.fillStyle = "#64748b";
+          ctx.fillRect(Math.round(cxTorch - 3), Math.round(cyTorch + 4), 6, 2);
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(Math.round(cxTorch - 1.5), Math.round(cyTorch + 1), 3, 6);
+          ctx.restore();
+        }
+        if (!phaserProps) {
+          ctx.drawImage(img, tx, ty, TILE_SIZE - 4, TILE_SIZE - 4);
+        }
+        if (lvl.visible[pr.y][pr.x]) {
+          const flicker = 0.16 + Math.sin(ts * 0.012 + pr.x) * 0.045;
+          ctx.save();
+          ctx.globalAlpha = flicker;
+          ctx.drawImage(getTorchGlowCanvas(), tx - 32, ty - 38);
+          ctx.restore();
+        }
+      } else if (!phaserProps || (pr.kind !== "chest" && pr.kind !== "trial_chest")) {
+        ctx.drawImage(img, px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
       }
     }
   }
@@ -870,10 +942,13 @@ export function renderFrame(ts) {
   // Enemy Delayed Hazards (Void Acolyte sigils, Boss Phase 2 hazards)
   if (Array.isArray(s.enemyHazards)) {
     for (const hz of s.enemyHazards) {
-      const prog = Math.min(1, 1 - Math.max(0, hz.timer) / hz.maxTimer);
+      if (hz.hideCircle) continue;
+      const maxT = Math.max(0.01, hz.maxTimer || 0.55);
+      const prog = Math.max(0, Math.min(1, 1 - Math.max(0, hz.timer) / maxT));
       const hx = hz.x * TILE_SIZE;
       const hy = hz.y * TILE_SIZE;
-      const radPx = hz.radius * TILE_SIZE;
+      const radPx = Math.max(0, (hz.radius || 0) * TILE_SIZE);
+      if (radPx <= 0) continue;
       ctx.save();
       ctx.strokeStyle = hz.color;
       ctx.lineWidth = 2;
@@ -881,11 +956,13 @@ export function renderFrame(ts) {
       ctx.beginPath();
       ctx.arc(hx, hy, radPx, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = hz.color;
-      ctx.globalAlpha = 0.14 + prog * 0.25;
-      ctx.beginPath();
-      ctx.arc(hx, hy, radPx * prog, 0, Math.PI * 2);
-      ctx.fill();
+      if (prog > 0) {
+        ctx.fillStyle = hz.color;
+        ctx.globalAlpha = 0.14 + prog * 0.25;
+        ctx.beginPath();
+        ctx.arc(hx, hy, radPx * prog, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -894,10 +971,12 @@ export function renderFrame(ts) {
   for (const e of lvl.enemies) {
     if (!e.isBoss || !e.bossAction || !s.bossFightStarted) continue;
     const act = e.bossAction;
-    const progress = Math.min(1, 1 - Math.max(0, act.timer) / act.duration);
+    const maxDur = Math.max(0.01, act.duration || 0.55);
+    const progress = Math.max(0, Math.min(1, 1 - Math.max(0, act.timer) / maxDur));
     const ax = act.tx * TILE_SIZE;
     const ay = act.ty * TILE_SIZE;
-    const radPx = act.radius * TILE_SIZE;
+    const radPx = Math.max(0, (act.radius || 0) * TILE_SIZE);
+    if (radPx <= 0) continue;
     ctx.save();
     ctx.strokeStyle = act.color;
     ctx.lineWidth = 2;
@@ -905,11 +984,13 @@ export function renderFrame(ts) {
     ctx.beginPath();
     ctx.arc(ax, ay, radPx, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = act.color;
-    ctx.globalAlpha = 0.14 + progress * 0.24;
-    ctx.beginPath();
-    ctx.arc(ax, ay, radPx * progress, 0, Math.PI * 2);
-    ctx.fill();
+    if (progress > 0) {
+      ctx.fillStyle = act.color;
+      ctx.globalAlpha = 0.14 + progress * 0.24;
+      ctx.beginPath();
+      ctx.arc(ax, ay, radPx * progress, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -952,26 +1033,30 @@ export function renderFrame(ts) {
     }
   }
 
-  // Boss Key drop
+  // Boss Key drop (uses Bronze Key icon with golden floor glow)
   if (s.bossKeyDrop) {
     const kx = s.bossKeyDrop.x * TILE_SIZE;
     const ky = s.bossKeyDrop.y * TILE_SIZE + Math.sin(ts * 0.007) * 3;
     ctx.save();
-    ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+    ctx.fillStyle = "rgba(250, 204, 21, 0.26)";
     ctx.beginPath();
     ctx.arc(kx, ky, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(kx - 4, ky, 4, 0, Math.PI * 2);
-    ctx.moveTo(kx, ky);
-    ctx.lineTo(kx + 8, ky);
-    ctx.moveTo(kx + 5, ky);
-    ctx.lineTo(kx + 5, ky + 4);
-    ctx.moveTo(kx + 8, ky);
-    ctx.lineTo(kx + 8, ky + 4);
-    ctx.stroke();
+    if (assets.boss_key) {
+      ctx.drawImage(assets.boss_key, kx - 11, ky - 11, 22, 22);
+    } else {
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(kx - 4, ky, 4, 0, Math.PI * 2);
+      ctx.moveTo(kx, ky);
+      ctx.lineTo(kx + 8, ky);
+      ctx.moveTo(kx + 5, ky);
+      ctx.lineTo(kx + 5, ky + 4);
+      ctx.moveTo(kx + 8, ky);
+      ctx.lineTo(kx + 8, ky + 4);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1103,7 +1188,26 @@ export function renderFrame(ts) {
     const dx = cx - drawW / 2;
     const dy = cy - drawH / 2 + bob - ez - (e.isBoss ? 3 : 0) - (e.sheetYOffset || 0);
 
+    if (e.isBoss) {
+      ctx.save();
+      ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, size * 0.42, size * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = e.bossAccent || "#facc15";
+      ctx.globalAlpha = 0.55 + 0.2 * Math.sin(ts * 0.008);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, size * 0.45, size * 0.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
+    if (e.isBoss) {
+      ctx.shadowColor = "rgba(0, 0, 0, 0.96)";
+      ctx.shadowBlur = 6;
+    }
     if (e.isClone) ctx.globalAlpha = 0.72;
     else if (e.isPvpPlayer && (e.iFrames || 0) > 0 && !e.leap && Math.floor(ts / 60) % 2 === 0) ctx.globalAlpha = 0.55;
     if (e.isMirrorBoss) {
@@ -1154,13 +1258,8 @@ export function renderFrame(ts) {
       ctx.restore();
     }
 
-    if (e.isPvpPlayer && (e.manaShieldTimer || 0) > 0 && assets.vfx_mana_shield) {
-      const meta = VFX_SHEET_META.vfx_mana_shield;
-      const mFrame = Math.floor(ts / 55) % meta.frames;
-      ctx.save();
-      ctx.globalAlpha = 0.78;
-      drawGridVfxFrame(ctx, assets.vfx_mana_shield, meta, mFrame, cx - 28, cy - 28 - ez, 56, 54);
-      ctx.restore();
+    if (e.isPvpPlayer && (e.manaShieldTimer || 0) > 0) {
+      drawManaShieldVisual(ctx, assets, ts, e.x, e.y, ez, e.manaShieldTimer);
     }
     if (e.isPvpPlayer) {
       drawEntityChargesAndAuras(ctx, assets, ts, e);
@@ -1321,12 +1420,27 @@ export function renderFrame(ts) {
   }
 
   const pz = p.z || 0;
+  const classRimColor =
+    heroPrefix === "mage"
+      ? "rgba(165, 180, 252, 0.34)"
+      : heroPrefix === "ranger"
+        ? "rgba(110, 231, 183, 0.34)"
+        : heroPrefix === "reaver"
+          ? "rgba(251, 113, 133, 0.34)"
+          : "rgba(253, 224, 71, 0.34)";
   ctx.save();
-  ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
   const shadowScale = Math.max(0.45, 1 - pz / 90);
+  const footX = p.x * TILE_SIZE;
+  const footY = p.y * TILE_SIZE + 12;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
   ctx.beginPath();
-  ctx.ellipse(p.x * TILE_SIZE, p.y * TILE_SIZE + 12, 11 * shadowScale, 5 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(footX, footY, 12.5 * shadowScale, 5.6 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = classRimColor;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(footX, footY, 13 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 
   if ((p.tempAtkTimer || 0) > 0) {
@@ -1394,9 +1508,9 @@ export function renderFrame(ts) {
       ? ` sepia(${cf.toFixed(2)}) saturate(${(1 + cf * 9).toFixed(2)}) hue-rotate(${(-48 * cf).toFixed(1)}deg) brightness(${(1.06 + glowPulse * 0.1 + cf * 0.32).toFixed(2)})`
       : ` brightness(${(1.06 + glowPulse * 0.1).toFixed(2)})`;
     ctx.filter = `drop-shadow(1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(-1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 -1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 0 ${glowBlur}px rgba(255,20,60,0.95))${flashFilter}`;
-  } else if (!isMobileLayout()) {
-    ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
-    ctx.shadowBlur = 6;
+  } else {
+    ctx.shadowColor = "rgba(0, 0, 0, 0.92)";
+    ctx.shadowBlur = 5;
   }
   drawSheetFrame(
     ctx,
@@ -1411,25 +1525,7 @@ export function renderFrame(ts) {
   ctx.restore();
 
   if ((p.manaShieldTimer || 0) > 0) {
-    const fade = p.manaShieldTimer < 0.8 ? p.manaShieldTimer / 0.8 : 1;
-    const sx = p.x * TILE_SIZE;
-    const sy = p.y * TILE_SIZE + 10 - pz * 0.5;
-    ctx.save();
-    ctx.globalAlpha = fade * (0.7 + Math.sin(ts * 0.012) * 0.15);
-    ctx.strokeStyle = "#818cf8";
-    ctx.fillStyle = "rgba(99, 102, 241, 0.12)";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, 18, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    if (assets.vfx_magic_motes) {
-      const mMeta = VFX_SHEET_META.vfx_magic_motes;
-      const mFrame = Math.floor((ts * 0.016) % mMeta.frames);
-      ctx.globalAlpha = fade * 0.9;
-      drawGridVfxFrame(ctx, assets.vfx_magic_motes, mMeta, mFrame, p.x * TILE_SIZE - 32, p.y * TILE_SIZE - 34 - pz, 64, 64);
-    }
-    ctx.restore();
+    drawManaShieldVisual(ctx, assets, ts, p.x, p.y, pz * 0.5, p.manaShieldTimer);
   }
 
   if ((p.frozenTimer || 0) > 0 && (assets.vfx_freeze_encase || assets.vfx_frozen_crystal)) {
@@ -1638,15 +1734,17 @@ export function renderFrame(ts) {
   for (const pr of s.projectiles) {
     ctx.save();
     ctx.translate(pr.x * TILE_SIZE, pr.y * TILE_SIZE);
-    if (!pr.isEnemy || pr.isPvpVisual) {
+    if (!pr.isEnemy || pr.isPvpVisual || (s.isPvpBot && (pr.projKind || pr.isArrow || pr.isSlashWave || pr.isMagicOrb))) {
       const ang = Math.atan2(pr.vy, pr.vx);
       ctx.rotate(ang);
       const sheetSpec = pr.projKind ? PROJ_SHEET_MAP[pr.projKind] : null;
       const sheetImg = sheetSpec ? assets[sheetSpec.key] : null;
       const sheetMeta = sheetSpec ? VFX_SHEET_META[sheetSpec.key] : null;
       if (sheetImg && sheetMeta) {
-        const elapsed = Math.max(0, (pr.maxLife || 0.7) - pr.life);
-        const fIdx = Math.floor(elapsed * 24) % sheetMeta.frames;
+        const elapsed = Math.max(0, (pr.maxLife || pr.life || 0.7) - pr.life);
+        const startF = sheetSpec.flightStart || 0;
+        const countF = sheetSpec.flightCount || sheetMeta.frames;
+        const fIdx = Math.min(sheetMeta.frames - 1, startF + (Math.floor(elapsed * 24) % countF));
         const boost = pr.projKind === "arcane_orb" && pr.pierce ? 1.2 : 1;
         const dw = sheetSpec.dw * boost;
         const dh = sheetSpec.dh * boost;
@@ -2208,6 +2306,27 @@ export function renderFrame(ts) {
       drawSheetFrame(c2, rightSheet, animFrame, 2, 2, 40, 40, true);
     }
   }
+  if ((s.floorEntryTimer || 0) > 0) {
+    const fadeDur = 0.48;
+    const elapsedEntry = (s.floorEntryMax || 0.85) - s.floorEntryTimer;
+    if (elapsedEntry < fadeDur) {
+      const darkAlpha = Math.pow(1 - elapsedEntry / fadeDur, 1.5) * 0.78;
+      ctx.save();
+      const vig = ctx.createRadialGradient(
+        canvas.width * 0.5,
+        canvas.height * 0.5,
+        Math.max(20, (1 - darkAlpha) * canvas.height * 0.45),
+        canvas.width * 0.5,
+        canvas.height * 0.5,
+        Math.max(canvas.width, canvas.height) * 0.75
+      );
+      vig.addColorStop(0, `rgba(6, 8, 13, ${(darkAlpha * 0.35).toFixed(3)})`);
+      vig.addColorStop(1, `rgba(6, 8, 13, ${darkAlpha.toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+  }
   if ((s.screenFlash || 0) > 0.01) {
     ctx.save();
     ctx.fillStyle = `rgba(248, 244, 255, ${Math.min(0.95, s.screenFlash)})`;
@@ -2394,13 +2513,24 @@ function drawEntityChargesAndAuras(ctx, assets, ts, entity) {
       ctx.restore();
     } else {
     const grad = ctx.createRadialGradient(pxCenter, pyCenter, 6, pxCenter, pyCenter, radPx);
-    grad.addColorStop(0, `rgba(254, 249, 195, ${0.18 + prog * 0.16})`);
-    grad.addColorStop(0.65, `rgba(251, 191, 36, ${0.08 + prog * 0.1})`);
-    grad.addColorStop(1, "rgba(251, 191, 36, 0.02)");
+    grad.addColorStop(0, `rgba(250, 204, 21, ${0.06 + prog * 0.08})`);
+    grad.addColorStop(0.65, `rgba(245, 158, 11, ${0.04 + prog * 0.06})`);
+    grad.addColorStop(1, "rgba(245, 158, 11, 0.01)");
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(pxCenter, pyCenter, radPx, 0, Math.PI * 2);
     ctx.fill();
+
+    const sigilImg = assets.charging_ground_sigil || assets.vfx_skyfall_reticle;
+    if (sigilImg) {
+      ctx.save();
+      ctx.translate(pxCenter, pyCenter);
+      ctx.rotate(ts * 0.0011);
+      ctx.globalAlpha = 0.28 + prog * 0.28;
+      const sigSz = radPx * 1.85;
+      ctx.drawImage(sigilImg, -sigSz / 2, -sigSz / 2, sigSz, sigSz);
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(pxCenter, pyCenter);
@@ -2418,6 +2548,28 @@ function drawEntityChargesAndAuras(ctx, assets, ts, entity) {
     ctx.beginPath();
     ctx.arc(pxCenter, pyCenter, radPx * prog, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Inner 135% center-scaled sweet-spot ring
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.3 + prog * 0.35})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(pxCenter, pyCenter, radPx * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 inward-converging pull ticks around the outer radius
+    ctx.save();
+    ctx.translate(pxCenter, pyCenter);
+    ctx.rotate(-ts * 0.0014);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${0.45 + prog * 0.35})`;
+    ctx.lineWidth = 1.8;
+    const pullTickR = radPx * (0.94 - ((ts * 0.0012) % 0.45));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(radPx * 0.25, pullTickR), a - 0.18, a + 0.18);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     const lift = 28 + Math.sin(prog * Math.PI * 0.5) * 10;
     const sy = pyCenter - lift - ez;
@@ -2695,6 +2847,28 @@ function drawEntityChargesAndAuras(ctx, assets, ts, entity) {
     ctx.stroke();
     ctx.restore();
   }
+}
+
+function drawManaShieldVisual(ctx, assets, ts, x, y, zOffset, timer) {
+  const fade = timer < 0.8 ? Math.max(0, timer / 0.8) : 1;
+  const sx = x * TILE_SIZE;
+  const sy = y * TILE_SIZE - zOffset;
+  ctx.save();
+  ctx.globalAlpha = fade * (0.7 + Math.sin(ts * 0.012) * 0.15);
+  ctx.strokeStyle = "#818cf8";
+  ctx.fillStyle = "rgba(99, 102, 241, 0.12)";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 14, 21, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (assets.vfx_magic_motes) {
+    const mMeta = VFX_SHEET_META.vfx_magic_motes;
+    const mFrame = Math.floor((ts * 0.016) % mMeta.frames);
+    ctx.globalAlpha = fade * 0.85;
+    drawGridVfxFrame(ctx, assets.vfx_magic_motes, mMeta, mFrame, sx - 32, sy - 38, 64, 64);
+  }
+  ctx.restore();
 }
 
 export function renderMinimap() {

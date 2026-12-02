@@ -9,7 +9,8 @@ const PORT = Number(process.argv[2] || process.env.PORT) || 8080;
 const ROOT_DIR = path.resolve(__dirname);
 const WWW_DIR = path.resolve(__dirname, "www");
 const IS_CLOUD_RELAY = Boolean(process.env.RENDER || process.env.PVP_RELAY_ONLY === "1");
-const STATIC_DIR = IS_CLOUD_RELAY ? WWW_DIR : ROOT_DIR;
+const HAS_WWW_BUILD = fs.existsSync(path.join(WWW_DIR, "index.html"));
+const STATIC_DIR = IS_CLOUD_RELAY || HAS_WWW_BUILD ? WWW_DIR : ROOT_DIR;
 
 const MAX_WS_CLIENTS = 200;
 const MAX_CLIENTS_PER_IP = 12;
@@ -955,6 +956,9 @@ setInterval(() => {
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Serving Chronicles of the Shattered Crown at http://localhost:${PORT}`);
+  if (!IS_CLOUD_RELAY && !HAS_WWW_BUILD) {
+    console.warn("  Warning: www/index.html not found. Run 'npm run sync' for standalone play or 'npm run dev' for Vite.");
+  }
   const nets = os.networkInterfaces();
   for (const list of Object.values(nets)) {
     for (const addr of list || []) {

@@ -6,6 +6,8 @@ import type { PhaserFxBridge } from "./phaserBridge";
 interface PropLike {
   kind?: string;
   used?: boolean;
+  opened?: boolean;
+  shrineId?: string;
   x: number;
   y: number;
 }
@@ -33,13 +35,16 @@ interface StateLike {
   bossFightStarted?: boolean;
   bossIntroTimer?: number;
   bossIntroDuration?: number;
+  dyingTimer?: number;
   player?: {
     x: number;
     y: number;
     hp: number;
+    maxHp?: number;
     level: number;
     heroClass?: string;
     dashTimer?: number;
+    chilled?: number;
     facingLeft?: boolean;
     ultCharge?: { isEclipse?: boolean; timer?: number; duration?: number } | null;
   };
@@ -49,11 +54,14 @@ interface StateLike {
     act?: { id?: number; tileSheet?: string; floorTileIdx?: number };
     pvpMap?: { id?: number };
     mirrorFloorTileIdx?: number;
+    isBossFloor?: boolean;
+    rooms?: Array<{ x: number; y: number; w: number; h: number; cx?: number; cy?: number }>;
     grid: number[][];
     explored: boolean[][];
     visible: boolean[][];
     stairsPos?: { x: number; y: number };
     props?: PropLike[];
+    voidOutposts?: Array<{ x: number; y: number; phase?: number }>;
     enemies?: BossLike[];
   };
 }
@@ -83,10 +91,10 @@ const MAX_TORCH_LIGHTS = 14;
 const MAX_FX_LIGHTS = 8;
 
 const CLASS_LIGHT_COLOR: Record<string, number> = {
-  gilded: 0xffe4a0,
-  mage: 0xb8a8ff,
-  ranger: 0xa7f3d0,
-  reaver: 0xff9a9a,
+  gilded: 0xfff0c8,
+  mage: 0xc4b5fd,
+  ranger: 0x99f6e4,
+  reaver: 0xffb4b4,
 };
 
 const CLASS_DASH_TINT: Record<string, number> = {
@@ -132,7 +140,7 @@ const ACT_ATMOSPHERE: Record<number, ActAtmosphere> = {
     alpha: { start: 0.62, end: 0 },
     lifespan: { min: 1400, max: 2800 },
     frequency: 140,
-    ambient: 0xd19476,
+    ambient: 0x9ea5b3,
     torchColor: 0xff5a1f,
   },
   3: {
@@ -266,10 +274,17 @@ function lerpHexColor(fromHex: number, toHex: number, t: number): number {
 export class DungeonLightScene extends Phaser.Scene {
   private tileSprites: Phaser.GameObjects.Image[][] = [];
   private wallShadows: Phaser.GameObjects.Image[][] = [];
+  private propSprites: Phaser.GameObjects.Image[] = [];
+  private bossReliefSprite: Phaser.GameObjects.Image | null = null;
   private light2dEnabled = false;
   private bloomEffect: Phaser.FX.Bloom | null = null;
   private bloomTween: Phaser.Tweens.Tween | null = null;
   private baseBloomStrength = 0.36;
+  private vignetteEffect: Phaser.FX.Vignette | null = null;
+  private colorMatrixEffect: Phaser.FX.ColorMatrix | null = null;
+  private activeBarrelEffect: Phaser.FX.Barrel | null = null;
+  private lastColorMood = "normal";
+  private nextProjTrailAt = 0;
   private currentAmbientColor = 0xbab0a3;
   private smoothedAmbientColor = 0xbab0a3;
   private currentTorchColor = 0xffa040;
@@ -304,6 +319,8 @@ export class DungeonLightScene extends Phaser.Scene {
   private nextDashGhostAt = 0;
   private lastActThemeId = -1;
   private lastLevel = 0;
+  private lastFloorNum = 0;
+  private lastIsPvp = false;
   private lastHp = -1;
   private lastResizeW = 0;
   private lastResizeH = 0;
@@ -333,6 +350,14 @@ export class DungeonLightScene extends Phaser.Scene {
       frameWidth: 128,
       frameHeight: 128,
     });
+    this.load.image("prop_anvil", "assets/generated/anvil_forge.png");
+    this.load.image("prop_chest_closed", "assets/spritecook-game-asset-pack/chest_closed.png");
+    this.load.image("prop_chest_open", "assets/spritecook-game-asset-pack/chest_open.png");
+    this.load.image("prop_torch", "assets/spritecook-game-asset-pack/torch_stand.png");
+    this.load.image("prop_shrine_magic", "assets/generated/vfx/shrine_magic.png");
+    this.load.image("prop_shrine_aegis", "assets/generated/vfx/shrine_aegis.png");
+    this.load.image("prop_shrine_blood", "assets/generated/vfx/shrine_blood.png");
+    this.load.image("prop_shrine_depleted", "assets/generated/vfx/shrine_depleted.png");
   }
 
   create(): void {
@@ -344,6 +369,29 @@ export class DungeonLightScene extends Phaser.Scene {
       this.game.canvas.style.imageRendering = "pixelated";
     }
     this.createTextures();
+    this.createCanvasTexture("boss_relief_sigil", 64, 64, (g, w, h) => {
+      const cx = w / 2;
+      const cy = h / 2;
+      g.strokeStyle = "#52607a";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(cx, cy, 24, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "#2b3447";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(cx, cy, 18, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "#7c8db0";
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16);
+        g.lineTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26);
+        g.stroke();
+      }
+    }, true);
 
     this.light2dEnabled = this.game.renderer.type === Phaser.WEBGL;
     if (this.light2dEnabled) {
@@ -360,6 +408,8 @@ export class DungeonLightScene extends Phaser.Scene {
         this.fxLights.push(this.lights.addLight(0, 0, 95, 0x7dd3fc, 0));
       }
       this.bloomEffect = this.cameras.main.postFX.addBloom(0xffffff, 1, 1, 1.0, this.baseBloomStrength, 4);
+      this.vignetteEffect = this.cameras.main.postFX.addVignette(0.5, 0.5, 0.92, 0.28);
+      this.colorMatrixEffect = this.cameras.main.postFX.addColorMatrix();
       this.attachTileNormalMaps();
     }
 
@@ -506,6 +556,9 @@ export class DungeonLightScene extends Phaser.Scene {
               this.pulseBloom(Math.min(1.05, 0.58 + maxRadiusPx / 320), bloomMs);
               this.spawnGlowHalo(px, py, hex, 0.25, Math.max(0.85, maxRadiusPx / 52), 0.16, Math.max(160, Math.round(durationSec * 750)));
             }
+            if (maxRadiusPx >= 85) {
+              this.triggerShockwaveWarp(1.055, 180);
+            }
           },
           onComplete: () => ring.destroy(),
         });
@@ -528,6 +581,7 @@ export class DungeonLightScene extends Phaser.Scene {
         const hex = parseCssColorToHex(color, 0xc084fc);
         this.pulseBloom(1.45, 900);
         this.cameraZoomPulse(1.08, 350, 650);
+        this.triggerShockwaveWarp(1.075, 220);
         this.spawnGlowHalo(px, py, hex, 0.6, 3.6, 0.85, 780);
         bridge.ring(px, py, 140, color, 0.65);
         bridge.burst(px, py, color, 14, 1.45);
@@ -629,9 +683,9 @@ export class DungeonLightScene extends Phaser.Scene {
         const isDesktop = this.cameras.main.width >= 900;
         this.zoomTween = this.tweens.add({
           targets: this.cameras.main,
-          zoom: isDesktop ? 1.75 : 1.18,
-          duration: 450,
-          ease: "Cubic.Out",
+          zoom: isDesktop ? 1.55 : 1.18,
+          duration: 600,
+          ease: "Sine.easeInOut",
           onComplete: () => {
             this.zoomTween = null;
           },
@@ -658,6 +712,7 @@ export class DungeonLightScene extends Phaser.Scene {
         if (!this.scene.isActive()) return;
         const hex = parseCssColorToHex(color, 0xc084fc);
         this.pulseBloom(1.55, 850);
+        this.triggerShockwaveWarp(1.07, 210);
         this.spawnGlowHalo(px, py, hex, 0.7, 4.1, 0.9, 820);
         bridge.ring(px, py, 155, color, 0.55);
         bridge.ring(px, py, 210, "#ffffff", 0.72);
@@ -739,6 +794,20 @@ export class DungeonLightScene extends Phaser.Scene {
       return;
     }
 
+    if (!this.zoomTween) {
+      const introRem = state.bossIntroTimer ?? 0;
+      if (introRem > 0) {
+        let blend = 1;
+        if (introRem <= 0.65) {
+          const t = Math.max(0, Math.min(1, introRem / 0.65));
+          blend = t * t * (3 - 2 * t);
+        }
+        const isMob = typeof window !== "undefined" && window.innerWidth <= 900;
+        this.cameras.main.setZoom(1 + (isMob ? 0.16 : 0.36) * blend);
+      } else if (this.cameras.main.zoom !== 1) {
+        this.cameras.main.setZoom(1);
+      }
+    }
     (runtime as { cameraZoom?: number }).cameraZoom = this.cameras.main.zoom;
     this.embers?.setVisible(quality !== "low");
     const shake = (runtime as { shakeOffset?: { x: number; y: number } }).shakeOffset;
@@ -788,8 +857,41 @@ export class DungeonLightScene extends Phaser.Scene {
 
     const sheetKey = this.resolveTileSheetKey(lvl, state.player.heroClass);
     const hasSheet = this.textures.exists(sheetKey);
+    const isAct2 = actId === 2;
     const isAct4 = actId === 4;
     const floorQuad = lvl.mirrorFloorTileIdx ?? lvl.act?.floorTileIdx ?? 0;
+    const bossRoom = lvl.isBossFloor && lvl.rooms?.length ? lvl.rooms[lvl.rooms.length - 1] : null;
+    if (bossRoom && !this.textures.exists("boss_arena_tile")) {
+      const c = document.createElement("canvas");
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext("2d");
+      if (g) {
+        g.fillStyle = "#262e40";
+        g.fillRect(0, 0, 16, 16);
+        g.fillStyle = "#2c364b";
+        g.fillRect(2, 2, 12, 12);
+        g.fillStyle = "#242c3d";
+        g.fillRect(4, 4, 8, 8);
+        g.fillStyle = "#36425c";
+        g.fillRect(1, 1, 14, 1);
+        g.fillRect(1, 1, 1, 14);
+        g.fillStyle = "#181e2b";
+        g.fillRect(1, 14, 14, 1);
+        g.fillRect(14, 1, 1, 14);
+        g.fillStyle = "#10141f";
+        g.fillRect(0, 0, 16, 1);
+        g.fillRect(0, 0, 1, 16);
+        g.fillStyle = "#4b5875";
+        g.fillRect(2, 2, 1, 1);
+        g.fillRect(13, 2, 1, 1);
+        g.fillRect(2, 13, 1, 1);
+        g.fillRect(13, 13, 1, 1);
+      }
+      this.textures.addCanvas("boss_arena_tile", c);
+      this.textures.get("boss_arena_tile").setFilter(Phaser.Textures.FilterMode.NEAREST);
+      this.attachNormalMapToTexture("boss_arena_tile");
+    }
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
@@ -806,22 +908,40 @@ export class DungeonLightScene extends Phaser.Scene {
 
         const tile = lvl.grid[y][x];
         const isVis = Boolean(lvl.visible?.[y]?.[x]);
-        const quad = tile === TILE.WALL ? 2 : floorQuad;
+        const isBossArenaFloor =
+          Boolean(bossRoom) &&
+          tile !== TILE.WALL &&
+          x >= bossRoom!.x &&
+          x < bossRoom!.x + bossRoom!.w &&
+          y >= bossRoom!.y &&
+          y < bossRoom!.y + bossRoom!.h;
 
-        if (sprite.texture.key !== sheetKey || Number(sprite.frame.name) !== quad) {
-          sprite.setTexture(sheetKey, quad);
-          sprite.setDisplaySize(TILE_SIZE, TILE_SIZE);
-        }
-
-        sprite.setVisible(true);
-        if (tile === TILE.WALL) {
-          sprite.setTint(isAct4 ? 0xa0a8c2 : 0xb8c0d4);
-        } else if (isAct4) {
-          sprite.setTint(0xc2cbe0);
-        } else if (quad === 3) {
-          sprite.setTint(0xd6dced);
+        if (isBossArenaFloor) {
+          if (sprite.texture.key !== "boss_arena_tile") {
+            sprite.setTexture("boss_arena_tile");
+            sprite.setDisplaySize(TILE_SIZE, TILE_SIZE);
+          }
+          sprite.setVisible(true);
+          sprite.setTint(0xe2e8f0);
         } else {
-          sprite.clearTint();
+          const quad = tile === TILE.WALL ? 2 : floorQuad;
+          if (sprite.texture.key !== sheetKey || Number(sprite.frame.name) !== quad) {
+            sprite.setTexture(sheetKey, quad);
+            sprite.setDisplaySize(TILE_SIZE, TILE_SIZE);
+          }
+
+          sprite.setVisible(true);
+          if (tile === TILE.WALL) {
+            sprite.setTint(isAct4 ? (sheetKey === "act4_fire_knight" ? 0x7c8db3 : 0x9ca4bd) : isAct2 ? 0x9aa3b2 : 0xaab2c4);
+          } else if (isAct4) {
+            sprite.setTint(sheetKey === "act4_fire_knight" ? 0x8ea4d2 : 0xcad3e8);
+          } else if (isAct2) {
+            sprite.setTint(0xd2d8e3);
+          } else if (quad === 3) {
+            sprite.setTint(0xdce2f0);
+          } else {
+            sprite.setTint(0xe8ecf5);
+          }
         }
         sprite.setAlpha(isVis ? 1 : 0.58);
 
@@ -836,10 +956,36 @@ export class DungeonLightScene extends Phaser.Scene {
     }
 
     this.updateDynamicLights(state, time);
+    this.syncPropsAndBossLighting(state);
+    this.updatePostFx(state, time, quality);
     this.emitLocalPropSparks(state, time, quality);
+    this.emitProjectileTrails(state, time, quality);
 
     const p = state.player;
     this.updateMovementFx(p, time, quality);
+    const curFloor = state.floor ?? 1;
+    const curPvp = Boolean(state.isPvp);
+    if (this.lastFloorNum !== curFloor || this.lastIsPvp !== curPvp) {
+      this.lastFloorNum = curFloor;
+      this.lastIsPvp = curPvp;
+      cam.fadeIn(360, 6, 8, 13);
+      if (this.light2dEnabled && quality !== "low") {
+        const pxFx = cam.postFX.addPixelate(8);
+        this.tweens.add({
+          targets: pxFx,
+          amount: 1,
+          duration: 340,
+          ease: "Cubic.Out",
+          onComplete: () => {
+            cam.postFX.remove(pxFx);
+          },
+        });
+      }
+      if (this.burstEmitter && quality !== "low") {
+        this.burstEmitter.setConfig({ tint: [this.currentTorchColor, 0xfde047, 0xffffff] });
+        this.burstEmitter.explode(8, p.x * TILE_SIZE, p.y * TILE_SIZE);
+      }
+    }
     if (this.lastLevel > 0 && p.level > this.lastLevel) {
       this.fxBridge?.levelUpGlow(p.x * TILE_SIZE, p.y * TILE_SIZE);
     }
@@ -849,6 +995,27 @@ export class DungeonLightScene extends Phaser.Scene {
     }
     this.lastLevel = p.level;
     this.lastHp = p.hp;
+  }
+
+  private triggerShockwaveWarp(peakAmount = 1.06, durationMs = 190): void {
+    if (!this.light2dEnabled || !this.scene.isActive() || this.lastQuality === "low" || this.activeBarrelEffect) return;
+    const cam = this.cameras.main;
+    const barrel = cam.postFX.addBarrel(1.0);
+    this.activeBarrelEffect = barrel;
+    this.tweens.add({
+      targets: barrel,
+      amount: peakAmount,
+      duration: Math.round(durationMs * 0.4),
+      ease: "Quad.Out",
+      yoyo: true,
+      hold: 15,
+      onComplete: () => {
+        cam.postFX.remove(barrel);
+        if (this.activeBarrelEffect === barrel) {
+          this.activeBarrelEffect = null;
+        }
+      },
+    });
   }
 
   private pulseBloom(targetStrength = 0.9, durationMs = 320): void {
@@ -924,6 +1091,51 @@ export class DungeonLightScene extends Phaser.Scene {
     });
   }
 
+  private updatePostFx(state: StateLike, time: number, quality: string): void {
+    const p = state.player;
+    if (!p) return;
+    if (this.vignetteEffect) {
+      const hpRatio = (p.maxHp ?? 0) > 0 ? p.hp / (p.maxHp ?? 1) : 1;
+      if (p.hp > 0 && hpRatio <= 0.3) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.0085);
+        this.vignetteEffect.radius = 0.84;
+        this.vignetteEffect.strength = 0.36 + pulse * 0.16;
+      } else if ((state.bossIntroTimer ?? 0) > 0 || p.ultCharge?.isEclipse) {
+        this.vignetteEffect.radius = 0.85;
+        this.vignetteEffect.strength = 0.44;
+      } else {
+        this.vignetteEffect.radius = 0.92;
+        this.vignetteEffect.strength = quality === "low" ? 0.2 : 0.28;
+      }
+    }
+    if (this.colorMatrixEffect) {
+      const mood = (state.dyingTimer ?? 0) > 0 ? "dying" : (p.chilled ?? 0) > 0 ? "chilled" : "normal";
+      if (mood !== this.lastColorMood) {
+        this.lastColorMood = mood;
+        this.colorMatrixEffect.reset();
+        if (mood === "dying") {
+          this.colorMatrixEffect.saturate(-0.78);
+        } else if (mood === "chilled") {
+          this.colorMatrixEffect.saturate(-0.22);
+          this.colorMatrixEffect.brightness(1.04);
+        }
+      }
+    }
+  }
+
+  private emitProjectileTrails(state: StateLike, time: number, quality: string): void {
+    if (quality === "low" || !this.propSparkEmitter || time < this.nextProjTrailAt) return;
+    this.nextProjTrailAt = time + (quality === "medium" ? 85 : 48);
+    const projs = state.projectiles ?? [];
+    const maxTrails = Math.min(6, projs.length);
+    for (let i = 0; i < maxTrails; i++) {
+      const pr = projs[i];
+      const hex = parseCssColorToHex(pr.color, 0x7dd3fc);
+      this.propSparkEmitter.setConfig({ tint: [hex, 0xffffff] });
+      this.propSparkEmitter.explode(1, pr.x * TILE_SIZE, pr.y * TILE_SIZE);
+    }
+  }
+
   private emitLocalPropSparks(state: StateLike, time: number, quality: string): void {
     if (quality === "low" || !this.propSparkEmitter || !state.level || time < this.nextPropSparkAt) return;
     this.nextPropSparkAt = time + (quality === "medium" ? 420 : 260);
@@ -931,8 +1143,11 @@ export class DungeonLightScene extends Phaser.Scene {
     for (const prop of props) {
       if (!state.level.visible?.[prop.y]?.[prop.x]) continue;
       if (prop.kind === "torch" && Math.random() < 0.35) {
-        const px = prop.x * TILE_SIZE + TILE_SIZE / 2 + (Math.random() - 0.5) * 6;
-        const py = prop.y * TILE_SIZE + TILE_SIZE * 0.25;
+        let px = prop.x * TILE_SIZE + TILE_SIZE / 2 + (Math.random() - 0.5) * 6;
+        let py = prop.y * TILE_SIZE + TILE_SIZE * 0.25;
+        if (state.level.grid[prop.y - 1]?.[prop.x] === TILE.WALL) py -= 16;
+        if (state.level.grid[prop.y]?.[prop.x - 1] === TILE.WALL) px -= 8;
+        else if (state.level.grid[prop.y]?.[prop.x + 1] === TILE.WALL) px += 8;
         this.propSparkEmitter.setConfig({ tint: [this.currentTorchColor, 0xfde047] });
         this.propSparkEmitter.explode(1, px, py);
       } else if (prop.kind === "well" && !prop.used && Math.random() < 0.35) {
@@ -1025,77 +1240,183 @@ export class DungeonLightScene extends Phaser.Scene {
   }
 
   private attachTileNormalMaps(): void {
-    const keys = ["dungeon_tiles", "act4_tiles", "act4_fire_knight", "act4_green_sylvan", "act4_purple_arcane"];
+    const keys = [
+      "dungeon_tiles",
+      "act4_tiles",
+      "act4_fire_knight",
+      "act4_green_sylvan",
+      "act4_purple_arcane",
+      "prop_anvil",
+      "prop_chest_closed",
+      "prop_chest_open",
+      "prop_torch",
+      "prop_shrine_magic",
+      "prop_shrine_aegis",
+      "prop_shrine_blood",
+      "prop_shrine_depleted",
+      "boss_relief_sigil",
+    ];
     for (const key of keys) {
-      if (!this.textures.exists(key)) continue;
-      const tex = this.textures.get(key);
-      const srcImg = tex.getSourceImage();
-      if (!(srcImg instanceof HTMLImageElement || srcImg instanceof HTMLCanvasElement)) continue;
-      const w = srcImg.width || (srcImg instanceof HTMLImageElement ? srcImg.naturalWidth : 0);
-      const h = srcImg.height || (srcImg instanceof HTMLImageElement ? srcImg.naturalHeight : 0);
-      if (w <= 0 || h <= 0) continue;
-      try {
-        const srcCanvas = document.createElement("canvas");
-        srcCanvas.width = w;
-        srcCanvas.height = h;
-        const srcCtx = srcCanvas.getContext("2d");
-        if (!srcCtx) continue;
-        srcCtx.drawImage(srcImg, 0, 0);
-        const pixels = srcCtx.getImageData(0, 0, w, h).data;
+      this.attachNormalMapToTexture(key);
+    }
+  }
 
-        const lum = new Float32Array(w * h);
-        for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
-          lum[i] = pixels[p] * 0.299 + pixels[p + 1] * 0.587 + pixels[p + 2] * 0.114;
-        }
+  private attachNormalMapToTexture(key: string): void {
+    if (!this.textures.exists(key)) return;
+    const tex = this.textures.get(key);
+    if (tex.dataSource && tex.dataSource.length > 0) return;
+    const srcImg = tex.getSourceImage();
+    if (!(srcImg instanceof HTMLImageElement || srcImg instanceof HTMLCanvasElement)) return;
+    const w = srcImg.width || (srcImg instanceof HTMLImageElement ? srcImg.naturalWidth : 0);
+    const h = srcImg.height || (srcImg instanceof HTMLImageElement ? srcImg.naturalHeight : 0);
+    if (w <= 0 || h <= 0) return;
+    try {
+      const srcCanvas = document.createElement("canvas");
+      srcCanvas.width = w;
+      srcCanvas.height = h;
+      const srcCtx = srcCanvas.getContext("2d");
+      if (!srcCtx) return;
+      srcCtx.drawImage(srcImg, 0, 0);
+      const pixels = srcCtx.getImageData(0, 0, w, h).data;
 
-        const normCanvas = document.createElement("canvas");
-        normCanvas.width = w;
-        normCanvas.height = h;
-        const normCtx = normCanvas.getContext("2d");
-        if (!normCtx) continue;
-        const out = normCtx.createImageData(w, h);
-        const outData = out.data;
-
-        for (let y = 0; y < h; y++) {
-          const ym = y > 0 ? y - 1 : 0;
-          const yp = y < h - 1 ? y + 1 : h - 1;
-          for (let x = 0; x < w; x++) {
-            const xm = x > 0 ? x - 1 : 0;
-            const xp = x < w - 1 ? x + 1 : w - 1;
-
-            const tl = lum[ym * w + xm];
-            const tc = lum[ym * w + x];
-            const tr = lum[ym * w + xp];
-            const ml = lum[y * w + xm];
-            const mr = lum[y * w + xp];
-            const bl = lum[yp * w + xm];
-            const bc = lum[yp * w + x];
-            const br = lum[yp * w + xp];
-
-            const dx = tr + 2 * mr + br - (tl + 2 * ml + bl);
-            const dy = bl + 2 * bc + br - (tl + 2 * tc + tr);
-
-            let nx = -dx * 0.012;
-            let ny = dy * 0.012;
-            let nz = 1.0;
-            const invLen = 1 / Math.hypot(nx, ny, nz);
-            nx *= invLen;
-            ny *= invLen;
-            nz *= invLen;
-
-            const idx = (y * w + x) * 4;
-            outData[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-            outData[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-            outData[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-            outData[idx + 3] = 255;
-          }
-        }
-
-        normCtx.putImageData(out, 0, 0);
-        tex.setDataSource(normCanvas);
-      } catch {
-        /* ignore tainted or unavailable source canvas */
+      const lum = new Float32Array(w * h);
+      for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+        lum[i] = pixels[p] * 0.299 + pixels[p + 1] * 0.587 + pixels[p + 2] * 0.114;
       }
+
+      const normCanvas = document.createElement("canvas");
+      normCanvas.width = w;
+      normCanvas.height = h;
+      const normCtx = normCanvas.getContext("2d");
+      if (!normCtx) return;
+      const out = normCtx.createImageData(w, h);
+      const outData = out.data;
+
+      for (let y = 0; y < h; y++) {
+        const ym = y > 0 ? y - 1 : 0;
+        const yp = y < h - 1 ? y + 1 : h - 1;
+        for (let x = 0; x < w; x++) {
+          const xm = x > 0 ? x - 1 : 0;
+          const xp = x < w - 1 ? x + 1 : w - 1;
+
+          const tl = lum[ym * w + xm];
+          const tc = lum[ym * w + x];
+          const tr = lum[ym * w + xp];
+          const ml = lum[y * w + xm];
+          const mr = lum[y * w + xp];
+          const bl = lum[yp * w + xm];
+          const bc = lum[yp * w + x];
+          const br = lum[yp * w + xp];
+
+          const dx = tr + 2 * mr + br - (tl + 2 * ml + bl);
+          const dy = bl + 2 * bc + br - (tl + 2 * tc + tr);
+
+          let nx = -dx * 0.012;
+          let ny = dy * 0.012;
+          let nz = 1.0;
+          const invLen = 1 / Math.hypot(nx, ny, nz);
+          nx *= invLen;
+          ny *= invLen;
+          nz *= invLen;
+
+          const idx = (y * w + x) * 4;
+          outData[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+          outData[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+          outData[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+          outData[idx + 3] = 255;
+        }
+      }
+
+      normCtx.putImageData(out, 0, 0);
+      tex.setDataSource(normCanvas);
+    } catch {
+      /* ignore tainted or unavailable source canvas */
+    }
+  }
+
+  private syncPropsAndBossLighting(state: StateLike): void {
+    const lvl = state.level;
+    if (!lvl || !this.light2dEnabled) {
+      (window as { __phaserPropsActive?: boolean }).__phaserPropsActive = false;
+      return;
+    }
+
+    let propIdx = 0;
+    let renderedAnyProp = false;
+    const props = lvl.props ?? [];
+    for (const pr of props) {
+      if (!lvl.explored?.[pr.y]?.[pr.x]) continue;
+      let texKey: string | null = null;
+      let drawX = pr.x * TILE_SIZE + TILE_SIZE * 0.5;
+      let drawY = pr.y * TILE_SIZE + TILE_SIZE * 0.5;
+      let drawW = TILE_SIZE - 4;
+      let drawH = TILE_SIZE - 4;
+      let alpha = lvl.visible?.[pr.y]?.[pr.x] ? 1 : 0.58;
+
+      if (pr.kind === "anvil") {
+        texKey = "prop_anvil";
+        drawW = 36;
+        drawH = 36;
+        drawY -= 2;
+      } else if (pr.kind === "shrine") {
+        texKey = pr.used
+          ? "prop_shrine_depleted"
+          : pr.shrineId === "blood"
+            ? "prop_shrine_blood"
+            : pr.shrineId === "aegis"
+              ? "prop_shrine_aegis"
+              : "prop_shrine_magic";
+        drawW = 36;
+        drawH = 36;
+        drawY -= 3;
+        if (pr.used) alpha *= 0.88;
+      } else if (pr.kind === "chest" || pr.kind === "trial_chest") {
+        texKey = pr.opened ? "prop_chest_open" : "prop_chest_closed";
+      } else if (pr.kind === "torch") {
+        texKey = "prop_torch";
+        if (lvl.grid[pr.y - 1]?.[pr.x] === TILE.WALL) drawY -= 17;
+        else if (lvl.grid[pr.y + 1]?.[pr.x] === TILE.WALL) drawY += 4;
+        if (lvl.grid[pr.y]?.[pr.x - 1] === TILE.WALL) drawX -= 9;
+        else if (lvl.grid[pr.y]?.[pr.x + 1] === TILE.WALL) drawX += 9;
+      }
+
+      if (!texKey || !this.textures.exists(texKey)) continue;
+      renderedAnyProp = true;
+      let sp = this.propSprites[propIdx];
+      if (!sp) {
+        sp = this.add.image(drawX, drawY, texKey).setDepth(2);
+        sp.setPipeline("Light2D");
+        this.propSprites.push(sp);
+      } else if (sp.texture.key !== texKey) {
+        sp.setTexture(texKey);
+      }
+      sp.setPosition(drawX, drawY);
+      sp.setDisplaySize(drawW, drawH);
+      sp.setAlpha(alpha);
+      sp.setVisible(true);
+      propIdx += 1;
+    }
+
+    while (propIdx < this.propSprites.length) {
+      this.propSprites[propIdx++].setVisible(false);
+    }
+    (window as { __phaserPropsActive?: boolean }).__phaserPropsActive = renderedAnyProp;
+
+    const aliveBoss = (lvl.enemies ?? []).find((e) => e.isBoss && e.hp > 0);
+    if (aliveBoss && this.textures.exists("boss_relief_sigil") && lvl.visible?.[Math.floor(aliveBoss.y)]?.[Math.floor(aliveBoss.x)]) {
+      if (!this.bossReliefSprite) {
+        this.bossReliefSprite = this.add.image(0, 0, "boss_relief_sigil").setDepth(2);
+        this.bossReliefSprite.setPipeline("Light2D");
+      }
+      const accentHex = parseCssColorToHex(aliveBoss.bossAccent || aliveBoss.color, 0xfacc15);
+      this.bossReliefSprite
+        .setPosition(aliveBoss.x * TILE_SIZE, aliveBoss.y * TILE_SIZE + 8)
+        .setDisplaySize(54, 28)
+        .setTint(accentHex)
+        .setAlpha(0.75)
+        .setVisible(true);
+    } else if (this.bossReliefSprite) {
+      this.bossReliefSprite.setVisible(false);
     }
   }
 
@@ -1141,7 +1462,7 @@ export class DungeonLightScene extends Phaser.Scene {
     if (!state.isPvp) {
       if (actId === 2) {
         const forgePulse = (Math.sin(time * 0.0022) + 1) * 0.5;
-        targetAmbient = lerpHexColor(this.currentAmbientColor, 0xc26e45, forgePulse * 0.25);
+        targetAmbient = lerpHexColor(this.currentAmbientColor, 0xb87456, forgePulse * 0.16);
       } else if (actId === 3) {
         const voidPulse = (Math.sin(time * 0.0018) + 1) * 0.5;
         targetAmbient = lerpHexColor(this.currentAmbientColor, 0x5c4b8a, voidPulse * 0.3);
@@ -1157,12 +1478,12 @@ export class DungeonLightScene extends Phaser.Scene {
     let showEclipseLight = false;
 
     if ((state.bossIntroTimer ?? 0) > 0 && aliveBoss) {
-      targetAmbient = 0x343044;
+      targetAmbient = 0x685f7a;
       if (this.bossAuraLight) {
         this.bossAuraLight.setPosition(aliveBoss.x * TILE_SIZE, aliveBoss.y * TILE_SIZE);
         this.bossAuraLight.setColor(bossAccentHex);
-        this.bossAuraLight.setRadius(265);
-        this.bossAuraLight.setIntensity(2.15 + Math.sin(time * 0.012) * 0.25);
+        this.bossAuraLight.setRadius(340);
+        this.bossAuraLight.setIntensity(2.45 + Math.sin(time * 0.012) * 0.22);
         showBossLight = true;
       }
     } else if (state.player.ultCharge?.isEclipse) {
@@ -1172,6 +1493,19 @@ export class DungeonLightScene extends Phaser.Scene {
         this.eclipseLight.setColor(0xf43f5e);
         this.eclipseLight.setRadius(290);
         this.eclipseLight.setIntensity(1.95 + Math.sin(time * 0.015) * 0.25);
+        showEclipseLight = true;
+      }
+    } else if (state.player.ultCharge) {
+      const uc = state.player.ultCharge as { timer?: number; duration?: number; radius?: number; rankIdx?: number; spell?: { radii?: number[] } };
+      const prog = Math.max(0, Math.min(1, 1 - (uc.timer ?? 0) / Math.max(0.1, uc.duration ?? 2.0)));
+      const radTiles = uc.radius ?? uc.spell?.radii?.[uc.rankIdx ?? 0] ?? 2.8;
+      const radPx = radTiles * TILE_SIZE;
+      targetAmbient = 0x463a1e;
+      if (this.eclipseLight) {
+        this.eclipseLight.setPosition(p.x * TILE_SIZE, p.y * TILE_SIZE);
+        this.eclipseLight.setColor(0xfacc15);
+        this.eclipseLight.setRadius(radPx * (0.9 + prog * 0.3));
+        this.eclipseLight.setIntensity(0.85 + prog * 0.65 + Math.sin(time * 0.015) * 0.1);
         showEclipseLight = true;
       }
     } else if (aliveBoss?.enraged) {
@@ -1218,13 +1552,39 @@ export class DungeonLightScene extends Phaser.Scene {
 
     let torchIdx = 0;
     const props = state.level.props ?? [];
-    for (const prop of props) {
-      if (prop.kind !== "torch" || torchIdx >= this.torchLights.length) continue;
-      if (!state.level.visible?.[prop.y]?.[prop.x]) continue;
+    const visibleTorches = props
+      .filter((prop) => prop.kind === "torch" && Boolean(state.level?.visible?.[prop.y]?.[prop.x]))
+      .sort((a, b) => {
+        const da = (a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y);
+        const db = (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y);
+        return da - db;
+      });
+    for (const prop of visibleTorches) {
+      if (torchIdx >= this.torchLights.length) break;
       const light = this.torchLights[torchIdx++];
-      light.setPosition(prop.x * TILE_SIZE + TILE_SIZE / 2, prop.y * TILE_SIZE + TILE_SIZE / 2);
+      let lx = prop.x * TILE_SIZE + TILE_SIZE / 2;
+      let ly = prop.y * TILE_SIZE + TILE_SIZE / 2;
+      if (state.level.grid[prop.y - 1]?.[prop.x] === TILE.WALL) ly -= 16;
+      else if (state.level.grid[prop.y + 1]?.[prop.x] === TILE.WALL) ly += 4;
+      if (state.level.grid[prop.y]?.[prop.x - 1] === TILE.WALL) lx -= 9;
+      else if (state.level.grid[prop.y]?.[prop.x + 1] === TILE.WALL) lx += 9;
+      light.setPosition(lx, ly);
+      light.setRadius(225);
       light.setColor(this.currentTorchColor);
       light.setIntensity(1.6 + Math.sin(time * 0.011 + prop.x * 1.7 + prop.y) * 0.18);
+    }
+    if (!state.isPvp && Array.isArray(state.level?.voidOutposts)) {
+      for (const vo of state.level.voidOutposts) {
+        if (torchIdx >= this.torchLights.length) break;
+        if (state.level.explored?.[vo.y]?.[vo.x]) continue;
+        const d = Math.hypot(vo.x + 0.5 - p.x, vo.y + 0.5 - p.y);
+        if (d > 12.5) continue;
+        const light = this.torchLights[torchIdx++];
+        light.setPosition(vo.x * TILE_SIZE + TILE_SIZE / 2, vo.y * TILE_SIZE + TILE_SIZE / 2);
+        light.setRadius(135);
+        light.setColor(this.currentTorchColor);
+        light.setIntensity(0.85 + Math.sin(time * 0.01 + (vo.phase ?? 0)) * 0.14);
+      }
     }
     while (torchIdx < this.torchLights.length) {
       this.torchLights[torchIdx++].setIntensity(0);
@@ -1257,6 +1617,9 @@ export class DungeonLightScene extends Phaser.Scene {
         this.wallShadows[y]?.[x]?.setVisible(false);
       }
     }
+    for (const sp of this.propSprites) sp.setVisible(false);
+    this.bossReliefSprite?.setVisible(false);
+    (window as { __phaserPropsActive?: boolean }).__phaserPropsActive = false;
   }
 
   private createCanvasTexture(

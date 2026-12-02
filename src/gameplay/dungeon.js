@@ -414,10 +414,37 @@ function buildFloorCandidate(floor, difficultyId = "normal") {
     }
   }
 
-  for (const r of rooms) {
-    const tPos = freeTileInRoom(r);
-    if (tPos) {
-      props.push({ id: `torch_${tPos.x}_${tPos.y}`, kind: "torch", x: tPos.x, y: tPos.y, solid: false });
+  const canPlaceWallTorch = (tx, ty) =>
+    grid[ty]?.[tx] === TILE.FLOOR &&
+    !props.some((pr) => pr.x === tx && pr.y === ty) &&
+    !shops.some((sh) => sh.x === tx && sh.y === ty) &&
+    !(stairsPos && stairsPos.x === tx && stairsPos.y === ty);
+
+  const addTorchAt = (tx, ty) => {
+    if (!canPlaceWallTorch(tx, ty)) return false;
+    props.push({ id: `torch_${tx}_${ty}`, kind: "torch", x: tx, y: ty, solid: false });
+    return true;
+  };
+
+  for (let rIdx = 0; rIdx < rooms.length; rIdx++) {
+    const r = rooms[rIdx];
+    const isBossRoom = isBossFloor && rIdx === rooms.length - 1;
+    const corners = [
+      [r.x, r.y, 1, 0],
+      [r.x + r.w - 1, r.y, -1, 0],
+      [r.x, r.y + r.h - 1, 1, 0],
+      [r.x + r.w - 1, r.y + r.h - 1, -1, 0],
+    ];
+    if (isBossRoom) {
+      for (const [cx, cy, dx] of corners) {
+        if (!addTorchAt(cx, cy)) addTorchAt(cx + dx, cy);
+      }
+    } else {
+      const startCorner = Math.floor(Math.random() * corners.length);
+      for (let k = 0; k < corners.length; k++) {
+        const [cx, cy, dx] = corners[(startCorner + k) % corners.length];
+        if (addTorchAt(cx, cy) || addTorchAt(cx + dx, cy)) break;
+      }
     }
   }
 
@@ -490,16 +517,68 @@ function buildFloorCandidate(floor, difficultyId = "normal") {
     }
   }
 
-  // Floor Traps (spike or void vent) on Floor 2+; Act IV+ has denser, faster traps
+  // Floor Traps (spike or void vent) on Floor 2+; mostly spawn in narrow corridors & chokepoints
   if (floor >= 2 && rooms.length > 3) {
     const trapCount = isBossFloor
       ? (floor >= 13 ? 4 : 0)
       : (floor >= 13 ? Math.min(10, 6 + Math.floor((floor - 12) * 1.2)) : Math.min(5, 1 + Math.floor(floor / 3)));
     const maxRoomIdx = isBossFloor ? Math.max(1, rooms.length - 2) : rooms.length - 1;
     const trapPeriod = floor >= 13 ? 2.2 : 3.0;
+
+    const narrowTier2 = [];
+    const narrowTier1 = [];
+    const isOccupiedForTrap = (tx, ty) =>
+      grid[ty]?.[tx] !== TILE.FLOOR ||
+      props.some((pr) => pr.x === tx && pr.y === ty) ||
+      shops.some((sh) => sh.x === tx && sh.y === ty) ||
+      (stairsPos && stairsPos.x === tx && stairsPos.y === ty) ||
+      (Math.abs(tx - playerStart.x) + Math.abs(ty - playerStart.y) < 4) ||
+      (isBossFloor && tx >= endRoom.x - 1 && tx <= endRoom.x + endRoom.w && ty >= endRoom.y - 1 && ty <= endRoom.y + endRoom.h);
+
+    for (let ty = 1; ty < MAP_H - 1; ty++) {
+      for (let tx = 1; tx < MAP_W - 1; tx++) {
+        if (isOccupiedForTrap(tx, ty)) continue;
+        const wallN = grid[ty - 1]?.[tx] === TILE.WALL;
+        const wallS = grid[ty + 1]?.[tx] === TILE.WALL;
+        const wallW = grid[ty]?.[tx - 1] === TILE.WALL;
+        const wallE = grid[ty]?.[tx + 1] === TILE.WALL;
+        if ((wallN && wallS) || (wallW && wallE)) {
+          narrowTier2.push({ x: tx, y: ty });
+        } else if (
+          (wallN && grid[ty + 1]?.[tx] === TILE.FLOOR && grid[ty + 2]?.[tx] === TILE.WALL) ||
+          (wallS && grid[ty - 1]?.[tx] === TILE.FLOOR && grid[ty - 2]?.[tx] === TILE.WALL) ||
+          (wallW && grid[ty]?.[tx + 1] === TILE.FLOOR && grid[ty]?.[tx + 2] === TILE.WALL) ||
+          (wallE && grid[ty]?.[tx - 1] === TILE.FLOOR && grid[ty]?.[tx - 2] === TILE.WALL)
+        ) {
+          narrowTier1.push({ x: tx, y: ty });
+        }
+      }
+    }
+
+    const shuffle = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    };
+    const narrowCandidates = [...shuffle(narrowTier2), ...shuffle(narrowTier1)];
+    const hasNearbyTrap = (tx, ty) => traps.some((tr) => Math.abs(tr.x - tx) + Math.abs(tr.y - ty) < 2);
+    const narrowQuota = Math.max(1, Math.round(trapCount * 0.8));
+
     for (let t = 0; t < trapCount; t++) {
-      const rm = rooms[randInt(1, maxRoomIdx)];
-      const tp = freeTileInRoom(rm);
+      let tp = null;
+      if (t < narrowQuota) {
+        const idx = narrowCandidates.findIndex((c) => !hasNearbyTrap(c.x, c.y));
+        if (idx >= 0) {
+          tp = narrowCandidates.splice(idx, 1)[0];
+        }
+      }
+      if (!tp) {
+        const rm = rooms[randInt(1, maxRoomIdx)];
+        const candidate = freeTileInRoom(rm, false);
+        if (candidate && !hasNearbyTrap(candidate.x, candidate.y)) tp = candidate;
+      }
       if (tp) {
         traps.push({
           id: `trap_${floor}_${t}`,
@@ -615,6 +694,37 @@ function buildFloorCandidate(floor, difficultyId = "normal") {
 
   const mirrorFloorTileIdx = act.id === 4 ? [0, 1, 3][Math.floor(Math.random() * 3)] : null;
 
+  // Distant void outposts (isolated ruined floor tiles with flickering torches outside walls for depth)
+  const voidOutposts = [];
+  const voidCandidates = [];
+  for (let vy = 1; vy < MAP_H - 1; vy++) {
+    for (let vx = 1; vx < MAP_W - 1; vx++) {
+      if (grid[vy][vx] !== TILE.WALL) continue;
+      let minFloorDist = 99;
+      for (let dy = -5; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          if (grid[vy + dy]?.[vx + dx] === TILE.FLOOR) {
+            const d = Math.hypot(dx, dy);
+            if (d < minFloorDist) minFloorDist = d;
+          }
+        }
+      }
+      if (minFloorDist >= 3.0 && minFloorDist <= 5.5) {
+        voidCandidates.push({ x: vx, y: vy });
+      }
+    }
+  }
+  for (let i = voidCandidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [voidCandidates[i], voidCandidates[j]] = [voidCandidates[j], voidCandidates[i]];
+  }
+  const outpostTarget = randInt(5, 8);
+  for (const vc of voidCandidates) {
+    if (voidOutposts.length >= outpostTarget) break;
+    if (voidOutposts.some((o) => Math.hypot(o.x - vc.x, o.y - vc.y) < 6.5)) continue;
+    voidOutposts.push({ x: vc.x, y: vc.y, phase: Math.random() * Math.PI * 2 });
+  }
+
   return {
     floor,
     act,
@@ -629,6 +739,7 @@ function buildFloorCandidate(floor, difficultyId = "normal") {
     props,
     traps,
     ambientProps,
+    voidOutposts,
     enemies,
     npcs,
     shops,
