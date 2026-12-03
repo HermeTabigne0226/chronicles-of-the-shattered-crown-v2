@@ -850,8 +850,14 @@ export class DungeonLightScene extends Phaser.Scene {
     const atm = usePvpAtm
       ? (PVP_MAP_ATMOSPHERE[lvl.pvpMap?.id ?? 0] ?? PVP_MAP_ATMOSPHERE[0])
       : (ACT_ATMOSPHERE[Math.min(4, Math.max(1, actId))] ?? ACT_ATMOSPHERE[1]);
-    this.currentAmbientColor = state.isHookWars ? 0xf1f5f9 : atm.ambient;
-    this.currentTorchColor = state.isHookWars ? 0xfef08a : atm.torchColor;
+    const hwLightHex = (lvl as { hookMapCfg?: { lightHex?: number } })?.hookMapCfg?.lightHex ?? 0x38bdf8;
+    const hwAmbientHex = (lvl as { hookMapId?: string })?.hookMapId === "lava"
+      ? 0xe2c8b8
+      : (lvl as { hookMapId?: string })?.hookMapId === "void"
+        ? 0xc8c2e8
+        : 0xf1f5f9;
+    this.currentAmbientColor = state.isHookWars ? hwAmbientHex : atm.ambient;
+    this.currentTorchColor = state.isHookWars ? hwLightHex : atm.torchColor;
 
     const cam = this.cameras.main;
     const camMovedForEmbers =
@@ -1708,13 +1714,14 @@ export class DungeonLightScene extends Phaser.Scene {
     let fxIdx = 0;
     if (state.isHookWars) {
       const r0 = state.level?.rooms?.[0];
+      const hwHex = (state.level as { hookMapCfg?: { lightHex?: number } })?.hookMapCfg?.lightHex ?? 0x38bdf8;
       if (r0) {
         const rx = ((r0.x + r0.w / 2) * TILE_SIZE);
         for (const ryTile of [r0.y + 3, r0.y + Math.floor(r0.h / 2), r0.y + r0.h - 3]) {
           if (fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) break;
           const light = this.fxLights[fxIdx++];
           light.setPosition(rx, ryTile * TILE_SIZE);
-          light.setColor(0x38bdf8);
+          light.setColor(hwHex);
           light.setRadius(210);
           light.setIntensity(1.35 + Math.sin(time * 0.005 + ryTile) * 0.2);
         }

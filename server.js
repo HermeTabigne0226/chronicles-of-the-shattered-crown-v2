@@ -181,6 +181,10 @@ function sanitizeHookTimeLimit(raw) {
   return Math.max(1, Math.min(5, n));
 }
 
+function sanitizeHookMapId(raw) {
+  return ["river", "lava", "void"].includes(raw) ? raw : "river";
+}
+
 function serializeRoomFor(room, viewerIp) {
   const host = room.players[0];
   return {
@@ -189,7 +193,7 @@ function serializeRoomFor(room, viewerIp) {
     mode: room.mode || "pvp",
     coopBossId: room.coopBossId || "gauntlet",
     hookTimeLimitMin: room.hookTimeLimitMin || 2,
-    hookTimeLimitMin: room.hookTimeLimitMin || 2,
+    hookMapId: room.hookMapId || "river",
     mapId: room.mapId,
     hasPassword: Boolean(room.passwordHash),
     playerCount: room.players.length,
@@ -217,6 +221,7 @@ function serializeRoomDetail(room) {
     mode: room.mode || "pvp",
     coopBossId: room.coopBossId || "gauntlet",
     hookTimeLimitMin: room.hookTimeLimitMin || 2,
+    hookMapId: room.hookMapId || "river",
     mapId: room.mapId,
     hasPassword: Boolean(room.passwordHash),
     status: room.status,
@@ -521,6 +526,7 @@ function handleClientMessage(client, msg) {
       mode: sanitizeRoomMode(msg.mode),
       coopBossId: sanitizeCoopBossId(msg.coopBossId),
       hookTimeLimitMin: sanitizeHookTimeLimit(msg.hookTimeLimitMin),
+      hookMapId: sanitizeHookMapId(msg.hookMapId),
       mapId: Math.max(0, Math.min(3, Number(msg.mapId) || 0)),
       passwordHash: hashPassword(String(msg.password || "").slice(0, 32)),
       hostIp: client.ip,
@@ -610,6 +616,9 @@ function handleClientMessage(client, msg) {
     }
     if (pIdx === 0 && msg.hookTimeLimitMin !== undefined) {
       room.hookTimeLimitMin = sanitizeHookTimeLimit(msg.hookTimeLimitMin);
+    }
+    if (pIdx === 0 && msg.hookMapId !== undefined) {
+      room.hookMapId = sanitizeHookMapId(msg.hookMapId);
     }
     const allReady = room.status === "lobby" && room.players.length === 2 && room.players.every((x) => x.ready) && !hasVersionMismatch(room);
     if (allReady && !room.autoStartTimer) {

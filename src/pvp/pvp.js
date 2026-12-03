@@ -546,7 +546,59 @@ export function buildCoopSanctumLevel(bossId = "royal_goblin") {
   return level;
 }
 
-export function buildHookWarsLevel() {
+export const HOOK_WARS_MAPS = [
+  {
+    id: "river",
+    name: "Emerald River Gorge",
+    subtitle: "Classic Split-River Arena",
+    riverColors: ["rgba(12, 74, 110, 0.94)", "rgba(2, 132, 199, 0.88)", "rgba(12, 74, 110, 0.94)"],
+    rippleColor: "rgba(224, 242, 254, 0.42)",
+    bankColor: "#334155",
+    pillarTop: "#475569",
+    pillarSide: "#1e293b",
+    pillarStroke: "#94a3b8",
+    lightHex: 0x38bdf8,
+    actId: 1,
+  },
+  {
+    id: "lava",
+    name: "Molten Foundry Chasm",
+    subtitle: "Lava Divide · Heavy Cover",
+    riverColors: ["rgba(124, 45, 18, 0.95)", "rgba(234, 88, 12, 0.9)", "rgba(124, 45, 18, 0.95)"],
+    rippleColor: "rgba(253, 224, 71, 0.52)",
+    bankColor: "#292524",
+    pillarTop: "#44403c",
+    pillarSide: "#1c1917",
+    pillarStroke: "#f97316",
+    lightHex: 0xf97316,
+    actId: 2,
+  },
+  {
+    id: "void",
+    name: "Abyssal Void Rift",
+    subtitle: "Void Chasm · Crystal Ricochet Bumpers",
+    riverColors: ["rgba(59, 7, 100, 0.95)", "rgba(124, 58, 237, 0.88)", "rgba(59, 7, 100, 0.95)"],
+    rippleColor: "rgba(216, 180, 254, 0.5)",
+    bankColor: "#1e1b4b",
+    pillarTop: "#312e81",
+    pillarSide: "#0f172a",
+    pillarStroke: "#a855f7",
+    lightHex: 0xa855f7,
+    actId: 3,
+  },
+];
+
+export const HOOK_WARS_RUNES = [
+  { kind: "haste", name: "HASTE HOOK", color: "#38bdf8", assetKey: "hook_rune_haste", duration: 10.0 },
+  { kind: "long", name: "LONG HOOK", color: "#a855f7", assetKey: "hook_rune_long", duration: 10.0 },
+  { kind: "crimson", name: "CRIMSON HOOK", color: "#f43f5e", assetKey: "hook_rune_crimson", duration: 15.0 },
+  { kind: "double", name: "TWIN HOOK", color: "#facc15", assetKey: "hook_rune_double", duration: 15.0 },
+  { kind: "frost", name: "FROST HOOK", color: "#67e8f9", assetKey: "hook_rune_frost", duration: 15.0 },
+  { kind: "aegis", name: "AEGIS WARD", color: "#4ade80", assetKey: "hook_rune_aegis", duration: 12.0 },
+];
+
+export function buildHookWarsLevel(hookMapId = "river") {
+  const mapCfg = HOOK_WARS_MAPS.find((m) => m.id === hookMapId) || HOOK_WARS_MAPS[0];
   const w = 24;
   const h = 16;
   const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.WALL));
@@ -562,7 +614,7 @@ export function buildHookWarsLevel() {
 
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      // 2-tile uncrossable center river divide (x === cx || x === cx + 1)
+      // 2-tile uncrossable center divide (x === cx || x === cx + 1)
       const isRiver = x === cx || x === cx + 1;
       grid[y][x] = isRiver ? TILE.WALL : TILE.FLOOR;
       explored[y][x] = true;
@@ -576,13 +628,30 @@ export function buildHookWarsLevel() {
     }
   }
 
-  // Symmetric cover pillars on each side
-  for (const [px, py] of [
-    [cx - 5, cy - 3],
-    [cx - 5, cy + 3],
-    [cx + 6, cy - 3],
-    [cx + 6, cy + 3],
-  ]) {
+  // Symmetric cover pillars per arena
+  const pillarCoords = mapCfg.id === "lava"
+    ? [
+        [cx - 6, cy - 4],
+        [cx - 6, cy + 4],
+        [cx - 3, cy],
+        [cx + 7, cy - 4],
+        [cx + 7, cy + 4],
+        [cx + 4, cy],
+      ]
+    : mapCfg.id === "void"
+      ? [
+          [cx - 5, cy - 4],
+          [cx - 4, cy + 3],
+          [cx + 6, cy + 4],
+          [cx + 5, cy - 3],
+        ]
+      : [
+          [cx - 5, cy - 3],
+          [cx - 5, cy + 3],
+          [cx + 6, cy - 3],
+          [cx + 6, cy + 3],
+        ];
+  for (const [px, py] of pillarCoords) {
     if (grid[py]?.[px] === TILE.FLOOR) grid[py][px] = TILE.WALL;
   }
 
@@ -601,21 +670,48 @@ export function buildHookWarsLevel() {
     { x: x1 - 3, y: cy },
   ];
 
-  const hookCrates = [
-    { id: 0, x: cx - 3, y: cy - 4, broken: false, respawnTimer: 0 },
-    { id: 1, x: cx - 3, y: cy + 4, broken: false, respawnTimer: 0 },
-    { id: 2, x: cx + 4, y: cy - 4, broken: false, respawnTimer: 0 },
-    { id: 3, x: cx + 4, y: cy + 4, broken: false, respawnTimer: 0 },
-  ];
+  const crateCoords = mapCfg.id === "lava"
+    ? [
+        [cx - 4, cy - 2],
+        [cx - 4, cy + 2],
+        [cx - 2, cy - 5],
+        [cx + 5, cy - 2],
+        [cx + 5, cy + 2],
+        [cx + 3, cy + 5],
+      ]
+    : mapCfg.id === "void"
+      ? [
+          [cx - 3, cy - 1],
+          [cx - 3, cy + 5],
+          [cx + 4, cy + 1],
+          [cx + 4, cy - 5],
+        ]
+      : [
+          [cx - 3, cy - 4],
+          [cx - 3, cy + 4],
+          [cx + 4, cy - 4],
+          [cx + 4, cy + 4],
+        ];
+  const hookCrates = crateCoords.map(([x, y], id) => ({ id, x, y, broken: false, respawnTimer: 0 }));
+
+  const hookBumpers = mapCfg.id === "void"
+    ? [
+        { x: cx - 2, y: cy - 2, r: 0.72 },
+        { x: cx + 3, y: cy + 2, r: 0.72 },
+      ]
+    : [];
 
   return {
     floor: 1,
     isPvp: true,
     isHookWars: true,
+    hookMapId: mapCfg.id,
+    hookMapCfg: mapCfg,
     hookRiverX: [cx, cx + 1],
     hookCrates,
-    pvpMap: { id: 0, name: "Hook Wars River", subtitle: "First to 5 Hooks", floorTileIdx: 0, accentTileIdx: 0 },
-    act: { id: 1, name: "Hook Wars — River Arena", floorTileIdx: 0, accentTileIdx: 0 },
+    hookBumpers,
+    pvpMap: { id: 0, name: mapCfg.name, subtitle: mapCfg.subtitle, floorTileIdx: 0, accentTileIdx: 0 },
+    act: { id: mapCfg.actId, name: `Hook Wars — ${mapCfg.name}`, floorTileIdx: 0, accentTileIdx: 0 },
     isBossFloor: false,
     grid,
     explored,
@@ -1396,7 +1492,7 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     ? (room.coopBossId && room.coopBossId !== "gauntlet" ? [room.coopBossId] : [...COOP_BOSS_ORDER])
     : [];
   const level = isHookWars
-    ? buildHookWarsLevel()
+    ? buildHookWarsLevel(room.hookMapId || "river")
     : isCoop
       ? buildCoopSanctumLevel(coopBossQueue[0])
       : buildPvpArenaLevel(room.mapId);
@@ -1579,13 +1675,16 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
     centerBadgeEl.textContent = isHookWars ? "HOOK" : isCoop ? "CO-OP" : "VS";
     centerBadgeEl.className = `pvp-vs-badge ${isCoop ? "coop" : ""}`;
   }
+  const hookMapCfg = isHookWars
+    ? (HOOK_WARS_MAPS.find((m) => m.id === room.hookMapId) || HOOK_WARS_MAPS[0])
+    : null;
   document.getElementById("pvp-vs-map-name").textContent = isHookWars
-    ? "Hook Wars River"
+    ? hookMapCfg.name
     : isCoop
       ? "Shattered Crown Sanctum"
       : map.name;
   document.getElementById("pvp-vs-map-sub").textContent = isHookWars
-    ? `${room.hookTimeLimitMin || 2} Min Match · Most Hook Kills Wins`
+    ? `${hookMapCfg.subtitle} · ${room.hookTimeLimitMin || 2} Min Match`
     : isCoop
       ? (coopBossNames[room.coopBossId] || coopBossNames.gauntlet)
       : map.subtitle;
@@ -1845,13 +1944,15 @@ export function startSoloCoopBotRaid({
   startPvpMatchSession(room, 0);
 }
 
-export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2 } = {}) {
+export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMapId = "river" } = {}) {
   const safeMin = Math.max(1, Math.min(5, Math.round(Number(hookTimeLimitMin) || 2)));
+  const safeMap = HOOK_WARS_MAPS.some((m) => m.id === hookMapId) ? hookMapId : "river";
   const room = {
     id: "solo_hook_wars",
     name: "Hook Wars vs AI Butcher",
     mode: "hookwars",
     hookTimeLimitMin: safeMin,
+    hookMapId: safeMap,
     mapId: 0,
     round: 1,
     scores: [0, 0],
@@ -5045,30 +5146,51 @@ export function launchLocalHook(angle) {
   const isHaste = s.hookWarsBuff === "haste";
   const isLong = s.hookWarsBuff === "long";
   const isCrimson = s.hookWarsBuff === "crimson";
-  if (isCrimson) {
+  const isDouble = s.hookWarsBuff === "double";
+  const isFrost = s.hookWarsBuff === "frost";
+  if (isCrimson || isDouble || isFrost) {
     s.hookWarsBuff = null;
     s.hookWarsBuffTimer = 0;
   }
   const speed = isHaste ? 21.0 : 15.5;
   const maxDist = isLong ? 21.5 : 16.5;
-  const hook = {
-    owner: "local",
-    slot: s.pvpMySlot || 0,
-    startX: p.x,
-    startY: p.y,
-    x: p.x,
-    y: p.y,
-    angle,
-    speed,
-    maxDist,
-    crimson: isCrimson,
-    dist: 0,
-    phase: "extend",
-    latched: false,
-  };
-  s.hookWarsHooks.push(hook);
-  if (pvpNet.connected) {
-    broadcastPvpAction({ kind: "hook_cast", x: p.x, y: p.y, angle, speed, maxDist, crimson: isCrimson });
+  const castAngles = isDouble ? [angle - 0.12, angle + 0.12] : [angle];
+  for (const a of castAngles) {
+    const hook = {
+      owner: "local",
+      slot: s.pvpMySlot || 0,
+      originX: p.x,
+      originY: p.y,
+      startX: p.x,
+      startY: p.y,
+      x: p.x,
+      y: p.y,
+      angle: a,
+      speed,
+      maxDist,
+      crimson: isCrimson,
+      frost: isFrost,
+      twin: isDouble,
+      dist: 0,
+      phase: "extend",
+      latched: false,
+      bounced: false,
+      bouncePoint: null,
+    };
+    s.hookWarsHooks.push(hook);
+    if (pvpNet.connected) {
+      broadcastPvpAction({
+        kind: "hook_cast",
+        x: p.x,
+        y: p.y,
+        angle: a,
+        speed,
+        maxDist,
+        crimson: isCrimson,
+        frost: isFrost,
+        twin: isDouble,
+      });
+    }
   }
 }
 
@@ -5083,20 +5205,28 @@ function handleRemoteHookAction(act) {
     opp.aimAngle = act.angle || 0;
     opp.facingLeft = Math.cos(act.angle || 0) < 0;
     sfx.hookThrow?.();
+    const ox = Number(act.x) || opp.x;
+    const oy = Number(act.y) || opp.y;
     s.hookWarsHooks.push({
       owner: "opp",
       slot: s.pvpMySlot === 0 ? 1 : 0,
-      startX: Number(act.x) || opp.x,
-      startY: Number(act.y) || opp.y,
-      x: Number(act.x) || opp.x,
-      y: Number(act.y) || opp.y,
+      originX: ox,
+      originY: oy,
+      startX: ox,
+      startY: oy,
+      x: ox,
+      y: oy,
       angle: Number(act.angle) || 0,
       speed: Number(act.speed) || 15.5,
       maxDist: Number(act.maxDist) || 16.5,
       crimson: Boolean(act.crimson),
+      frost: Boolean(act.frost),
+      twin: Boolean(act.twin),
       dist: 0,
       phase: "extend",
       latched: false,
+      bounced: false,
+      bouncePoint: null,
     });
   } else if (act.kind === "hook_rune_spawn" && act.rune) {
     s.hookWarsRune = act.rune;
@@ -5105,12 +5235,29 @@ function handleRemoteHookAction(act) {
     s.hookWarsRune = null;
     s.hookWarsRuneTimer = 16.0;
   } else if (act.kind === "hook_hit") {
+    if (s.hookWarsBuff === "aegis") {
+      s.hookWarsBuff = null;
+      s.hookWarsBuffTimer = 0;
+      sfx.block?.();
+      addFloat(p.x, p.y - 0.6, "AEGIS BLOCKED!", "#4ade80");
+      spawnBurst(p.x, p.y, "#4ade80", 16, 1.2);
+      return;
+    }
     const dmg = Math.max(100, Number(act.dmg) || 500);
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtTimer = 0.25;
+    if (act.frost && p.hp > 0) {
+      p.frozenTimer = Math.max(p.frozenTimer || 0, 1.4);
+      p.chilled = Math.max(p.chilled || 0, 2.4);
+    }
     sfx.hookLatch?.();
-    addFloat(p.x, p.y - 0.5, act.headshot ? `HEADSHOT HOOK! -${dmg}` : `HOOKED! -${dmg}`, "#f43f5e");
-    spawnBurst(p.x, p.y, "#f43f5e", 16, 1.3);
+    const hitLabel = act.frost
+      ? `FROST HOOK! -${dmg}`
+      : act.headshot
+        ? `HEADSHOT HOOK! -${dmg}`
+        : `HOOKED! -${dmg}`;
+    addFloat(p.x, p.y - 0.5, hitLabel, act.frost ? "#67e8f9" : "#f43f5e");
+    spawnBurst(p.x, p.y, act.frost ? "#67e8f9" : "#f43f5e", 16, 1.3);
     if (p.hp <= 0) {
       const oppSlot = s.pvpMySlot === 0 ? 1 : 0;
       const mySpawn = s.level.pvpSpawns[s.pvpMySlot];
@@ -5181,12 +5328,7 @@ function updateHookWarsFrame(dt) {
     s.hookWarsRuneTimer = Math.max(0, (s.hookWarsRuneTimer ?? 10.0) - dt);
     if (s.hookWarsRuneTimer <= 0) {
       s.hookWarsRuneTimer = 16.0;
-      const runePool = [
-        { kind: "haste", name: "HASTE HOOK", color: "#38bdf8" },
-        { kind: "long", name: "LONG HOOK", color: "#a855f7" },
-        { kind: "crimson", name: "CRIMSON HOOK", color: "#f43f5e" },
-      ];
-      const pick = runePool[Math.floor(Math.random() * runePool.length)];
+      const pick = HOOK_WARS_RUNES[Math.floor(Math.random() * HOOK_WARS_RUNES.length)];
       const riverLeft = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] : rmArena.cx;
       s.hookWarsRune = {
         ...pick,
@@ -5204,8 +5346,11 @@ function updateHookWarsFrame(dt) {
   if (s.isHookWarsBot && opp.hp > 0) {
     opp.hurtTimer = Math.max(0, (opp.hurtTimer || 0) - dt);
     opp.animTimer = Math.max(0, (opp.animTimer || 0) - dt);
+    opp.frozenTimer = Math.max(0, (opp.frozenTimer || 0) - dt);
+    opp.chilled = Math.max(0, (opp.chilled || 0) - dt);
     s.hookWarsBotDashCd = Math.max(0, (s.hookWarsBotDashCd || 0) - dt);
     s.hookWarsBotMoveTimer = (s.hookWarsBotMoveTimer || 0) - dt;
+    const botFrozen = (opp.frozenTimer || 0) > 0;
     const botHookActive = (s.hookWarsHooks || []).some((hk) => hk.owner === "opp");
     const rm = lvl.rooms?.[0] || { x: 0, y: 0, w: MAP_W, h: MAP_H, cx: Math.floor(MAP_W / 2), cy: Math.floor(MAP_H / 2) };
     const riverRight = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[1] : rm.cx + 1;
@@ -5214,7 +5359,9 @@ function updateHookWarsFrame(dt) {
     const minBotY = rm.y + 1.5;
     const maxBotY = Math.max(minBotY + 1.5, rm.y + rm.h - 1.5);
 
-    if (botHookActive) {
+    if (botFrozen) {
+      opp.anim = "idle";
+    } else if (botHookActive) {
       opp.anim = "cast";
     } else {
       let dodgeX = 0;
@@ -5292,7 +5439,7 @@ function updateHookWarsFrame(dt) {
       opp.aimAngle = aimAng;
     }
     s.hookWarsBotCd = Math.max(0, (s.hookWarsBotCd || 0) - dt);
-    if (!botHookActive && s.hookWarsBotCd <= 0) {
+    if (!botFrozen && !botHookActive && s.hookWarsBotCd <= 0) {
       s.hookWarsBotCd = 1.25 + Math.random() * 0.6;
       opp.anim = "cast";
       opp.animTimer = 0.35;
@@ -5300,6 +5447,8 @@ function updateHookWarsFrame(dt) {
       s.hookWarsHooks.push({
         owner: "opp",
         slot: 1,
+        originX: opp.x,
+        originY: opp.y,
         startX: opp.x,
         startY: opp.y,
         x: opp.x,
@@ -5310,6 +5459,8 @@ function updateHookWarsFrame(dt) {
         dist: 0,
         phase: "extend",
         latched: false,
+        bounced: false,
+        bouncePoint: null,
       });
     }
   }
@@ -5359,14 +5510,55 @@ function updateHookWarsFrame(dt) {
       }
       if (hitCrate) continue;
 
+      // 2.5) Crystal Ricochet Bumpers (Abyssal Void Rift)
+      let bouncedNow = false;
+      if (!hk.bounced && hk.dist > 1.0 && Array.isArray(lvl.hookBumpers)) {
+        for (const bmp of lvl.hookBumpers) {
+          const bx = bmp.x + 0.5;
+          const by = bmp.y + 0.5;
+          if (Math.hypot(hk.x - bx, hk.y - by) <= (bmp.r || 0.72)) {
+            const nx = hk.x - bx;
+            const ny = hk.y - by;
+            const nLen = Math.hypot(nx, ny) || 1;
+            const ux = nx / nLen;
+            const uy = ny / nLen;
+            const vx = Math.cos(hk.angle);
+            const vy = Math.sin(hk.angle);
+            const dot = vx * ux + vy * uy;
+            hk.angle = Math.atan2(vy - 2 * dot * uy, vx - 2 * dot * ux);
+            hk.bounced = true;
+            hk.bouncePoint = { x: hk.x, y: hk.y };
+            hk.startX = hk.x;
+            hk.startY = hk.y;
+            hk.dist = 0;
+            hk.maxDist = Math.max(6, hk.maxDist * 0.65);
+            sfx.hit?.();
+            spawnBurst(bx, by, "#a855f7", 12, 1.1);
+            addFloat(bx, by - 0.5, "RICOCHET!", "#d8b4fe");
+            bouncedNow = true;
+            break;
+          }
+        }
+      }
+      if (bouncedNow) continue;
+
       const target = hk.owner === "local" ? opp : p;
       if (target && target.hp > 0 && Math.hypot(hk.x - target.x, hk.y - target.y) <= 0.85) {
+        if (hk.owner === "opp" && s.isHookWarsBot && s.hookWarsBuff === "aegis") {
+          s.hookWarsBuff = null;
+          s.hookWarsBuffTimer = 0;
+          hk.phase = "retract";
+          sfx.block?.();
+          addFloat(p.x, p.y - 0.6, "AEGIS BLOCKED!", "#4ade80");
+          spawnBurst(p.x, p.y, "#4ade80", 16, 1.2);
+          continue;
+        }
         hk.phase = "retract";
         hk.latched = true;
         const isHeadshot = hk.dist >= 9.5;
-        const dmg = isHeadshot || hk.crimson ? 1000 : 500;
+        const dmg = isHeadshot || hk.crimson ? 1000 : hk.frost ? 650 : 500;
         sfx.hookLatch?.();
-        spawnBurst(target.x, target.y, hk.crimson ? "#fb7185" : "#f43f5e", 16, 1.3);
+        spawnBurst(target.x, target.y, hk.frost ? "#67e8f9" : hk.crimson ? "#fb7185" : "#f43f5e", 16, 1.3);
         if (hk.owner === "local") {
           s.hookWarsStreak = (s.hookWarsStreak || 0) + 1;
           const distStr = `${hk.dist.toFixed(1)}m`;
@@ -5380,10 +5572,21 @@ function updateHookWarsFrame(dt) {
             ? `HEADSHOT ${distStr}! -${dmg}${streakStr}`
             : hk.crimson
               ? `CRIMSON HOOK ${distStr}! -${dmg}${streakStr}`
-              : `HOOKED ${distStr}! -${dmg}${streakStr}`;
-          addFloat(target.x, target.y - 0.5, label, isHeadshot || hk.crimson ? "#fde047" : "#fb923c");
+              : hk.frost
+                ? `FROST HOOK ${distStr}! -${dmg}${streakStr}`
+                : `HOOKED ${distStr}! -${dmg}${streakStr}`;
+          addFloat(
+            target.x,
+            target.y - 0.5,
+            label,
+            hk.frost ? "#67e8f9" : isHeadshot || hk.crimson ? "#fde047" : "#fb923c"
+          );
           if (s.isHookWarsBot) {
             opp.hp = Math.max(0, opp.hp - dmg);
+            if (hk.frost && opp.hp > 0) {
+              opp.frozenTimer = Math.max(opp.frozenTimer || 0, 1.4);
+              opp.chilled = Math.max(opp.chilled || 0, 2.4);
+            }
             if (opp.hp > 0) {
               hk.pullTarget = opp;
               hk.pullMinX = riverRight + 1.1;
@@ -5397,10 +5600,11 @@ function updateHookWarsFrame(dt) {
               opp.targetX = opp.x;
               opp.targetY = opp.y;
               opp.hp = 1000;
+              opp.frozenTimer = 0;
               addFloat(opp.x, opp.y - 0.5, "RESPAWNED!", "#38bdf8");
             }
           } else {
-            broadcastPvpAction({ kind: "hook_hit", dmg, headshot: isHeadshot || hk.crimson });
+            broadcastPvpAction({ kind: "hook_hit", dmg, headshot: isHeadshot || hk.crimson, frost: Boolean(hk.frost) });
           }
         } else if (s.isHookWarsBot) {
           p.hp = Math.max(0, p.hp - dmg);
@@ -5441,17 +5645,30 @@ function updateHookWarsFrame(dt) {
         pt.targetX = pt.x;
         pt.targetY = pt.y;
       }
-      if (hk.dist <= 0.25) {
+      if (hk.dist <= 0.25 && hk.bouncePoint) {
+        const ox = Number.isFinite(hk.originX) ? hk.originX : hk.startX;
+        const oy = Number.isFinite(hk.originY) ? hk.originY : hk.startY;
+        hk.x = hk.bouncePoint.x;
+        hk.y = hk.bouncePoint.y;
+        hk.bouncePoint = null;
+        hk.startX = ox;
+        hk.startY = oy;
+        hk.angle = Math.atan2(hk.y - oy, hk.x - ox);
+        hk.dist = Math.hypot(hk.x - ox, hk.y - oy);
+      } else if (hk.dist <= 0.25) {
         if (hk.latchedRune && hk.owner === "local") {
           s.hookWarsBuff = hk.latchedRune.kind;
-          s.hookWarsBuffTimer = hk.latchedRune.kind === "crimson" ? 15.0 : 10.0;
+          s.hookWarsBuffTimer = hk.latchedRune.duration || 12.0;
           addFloat(p.x, p.y - 0.7, `${hk.latchedRune.name} ACTIVE!`, hk.latchedRune.color || "#38bdf8");
         }
-        if (hk.owner === "local") {
-          s.hookWarsInFlight = false;
-          s.hookWarsCd = s.hookWarsBuff === "haste" ? 0.5 : 1.0;
-        }
+        const wasLocal = hk.owner === "local";
         s.hookWarsHooks.splice(i, 1);
+        if (wasLocal) {
+          s.hookWarsInFlight = s.hookWarsHooks.some((other) => other.owner === "local");
+          if (!s.hookWarsInFlight) {
+            s.hookWarsCd = s.hookWarsBuff === "haste" ? 0.5 : 1.0;
+          }
+        }
       }
     }
   }

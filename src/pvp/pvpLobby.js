@@ -215,12 +215,16 @@ export function openPvpDialog(initialView = null, opts = {}) {
   const coopBossSelect = document.getElementById("pvp-coop-boss");
   const hookTimeField = document.getElementById("pvp-hook-time-field");
   const hookTimeSelect = document.getElementById("pvp-hook-time");
+  const hookMapField = document.getElementById("pvp-hook-map-field");
+  const hookMapSelect = document.getElementById("pvp-hook-map");
   const roomPassInput = document.getElementById("pvp-room-pass");
   const roomModeInRoomSelect = document.getElementById("pvp-room-mode-select");
   const hostCoopBossWrap = document.getElementById("pvp-host-coop-boss-wrap");
   const roomCoopBossSelect = document.getElementById("pvp-room-coop-boss");
   const hostHookTimeWrap = document.getElementById("pvp-host-hook-time-wrap");
   const roomHookTimeSelect = document.getElementById("pvp-room-hook-time");
+  const hostHookMapWrap = document.getElementById("pvp-host-hook-map-wrap");
+  const roomHookMapSelect = document.getElementById("pvp-room-hook-map");
 
   const COOP_BOSS_LABELS = {
     gauntlet: "4-Boss Gauntlet (Act I–IV)",
@@ -270,8 +274,16 @@ export function openPvpDialog(initialView = null, opts = {}) {
       pvpNet.send({ type: "update_player", hookTimeLimitMin: Number(roomHookTimeSelect.value) || 2 });
     };
   }
+  if (roomHookMapSelect) {
+    roomHookMapSelect.onchange = () => {
+      pvpNet.send({ type: "update_player", hookMapId: roomHookMapSelect.value || "river" });
+    };
+  }
   if (hookTimeField) {
     hookTimeField.hidden = hubMode !== "hookwars";
+  }
+  if (hookMapField) {
+    hookMapField.hidden = hubMode !== "hookwars";
   }
   const mapGridEl = document.getElementById("pvp-map-grid");
   const selectedMapTitleEl = document.getElementById("pvp-selected-map-title");
@@ -1053,8 +1065,9 @@ export function openPvpDialog(initialView = null, opts = {}) {
       const isHookRoom = rm.mode === "hookwars";
       if (roomTitleEl) roomTitleEl.textContent = `${rm.name}${rm.hasPassword ? " 🔒" : ""}`;
       if (roomMetaEl) {
+        const hookArenaNames = { river: "Emerald River Gorge", lava: "Molten Foundry Chasm", void: "Abyssal Void Rift" };
         roomMetaEl.textContent = isHookRoom
-          ? `Hook Wars: 2.5D River Arena · ${rm.hookTimeLimitMin || 2} Min Match (Most Hooks Wins)`
+          ? `Hook Wars: ${hookArenaNames[rm.hookMapId] || "Emerald River Gorge"} · ${rm.hookTimeLimitMin || 2} Min Match (Most Hooks Wins)`
           : isCoopRoom
             ? `Co-op Raid: ${COOP_BOSS_LABELS[rm.coopBossId] || "4-Boss Gauntlet"} · Arena: Shattered Crown Sanctum (Dynamic Phaser Sanctum)`
             : `Map: ${m.name} — ${m.desc}`;
@@ -1075,6 +1088,11 @@ export function openPvpDialog(initialView = null, opts = {}) {
       if (roomHookTimeSelect && isHookRoom) {
         roomHookTimeSelect.value = String(rm.hookTimeLimitMin || 2);
         roomHookTimeSelect.disabled = readyState;
+      }
+      if (hostHookMapWrap) hostHookMapWrap.hidden = !isHookRoom || pvpNet.mySlot !== 0;
+      if (roomHookMapSelect && isHookRoom) {
+        roomHookMapSelect.value = rm.hookMapId || "river";
+        roomHookMapSelect.disabled = readyState;
       }
       if (hostModeRow) hostModeRow.hidden = pvpNet.mySlot !== 0 || (lockRoomMode && !isCoopRoom && !isHookRoom);
       if (hostMapGrid) hostMapGrid.hidden = isCoopRoom || isHookRoom;
@@ -1394,6 +1412,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       startSoloHookWarsMatch({
         heroName: fighterName,
         hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
+        hookMapId: hookMapSelect?.value || "river",
       });
     };
   }
@@ -1591,6 +1610,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       mode: hubMode === "hookwars" ? "hookwars" : roomModeSelect?.value === "coop" ? "coop" : "pvp",
       coopBossId: coopBossSelect?.value || "gauntlet",
       hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
+      hookMapId: hookMapSelect?.value || "river",
       password: roomPassInput?.value || "",
       mapId: selectedMapId,
       heroName: fighterName,

@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0.1";
+export const GAME_VERSION = "v.1.5.0.2";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,14 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.2",
+    title: "Hook Wars Map Pack (3 Arenas) & 6-Rune Pack",
+    notes: [
+      "Hook Wars Map Pack: Added 3 selectable Hook Wars arenas across Solo vs Bot, Online, and Wi-Fi LAN — Emerald River Gorge (Classic), Molten Foundry Chasm (Lava Divide & Heavy Cover), and Abyssal Void Rift (Crystal Ricochet Bumpers that bounce flying hooks off at reflection angles).",
+      "Hook Wars 6-Rune Pack: Expanded center river runes to 6 powerups — Haste Hook, Long Hook, Crimson Hook, Twin Hook (fires 2 hooks in a V-spread), Frost Hook (650 DMG + 1.4s freeze), and Aegis Ward (emerald shield blocking the next incoming hook hit) — featuring custom neon rune sprite icons.",
+    ],
+  },
   {
     version: "v.1.5.0.1",
     title: "Mobile FPS Optimization, Boss Intro Camera Fix & Build Polish",

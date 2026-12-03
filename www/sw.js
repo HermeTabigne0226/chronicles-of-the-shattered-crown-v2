@@ -1,4 +1,4 @@
-const CACHE_NAME = "shattered-crown-v223-9644de06";
+const CACHE_NAME = "shattered-crown-v224-132a05aa";
 
 const PRECACHE_URLS = [
   "./",
@@ -15,8 +15,8 @@ const PRECACHE_URLS = [
   "./assets/game_logo-B_rJjVgK.png",
   "./assets/goblin_catacombs_pit_1795795312387-BSk1DCNi.jpg",
   "./assets/health_potion-1Y8N7r3Y.png",
-  "./assets/index-Dq5wJ0rq.js",
   "./assets/index-Q4g2q0AB.css",
+  "./assets/index-u_WXwKO_.js",
   "./assets/jan_gamedev_logo-Dxt9jcSs.jpg",
   "./assets/joystick_base-2xU3nKIa.png",
   "./assets/joystick_knob-Dzk_2GAB.png",
@@ -59,6 +59,12 @@ const PRECACHE_URLS = [
   "./assets/knob_sword.svg",
   "./assets/knob_wand.svg",
   "./assets/knob_arrow.svg",
+  "./assets/generated/hook_runes/rune_haste.png",
+  "./assets/generated/hook_runes/rune_long.png",
+  "./assets/generated/hook_runes/rune_crimson.png",
+  "./assets/generated/hook_runes/rune_double.png",
+  "./assets/generated/hook_runes/rune_frost.png",
+  "./assets/generated/hook_runes/rune_aegis.png",
   "./assets/generated/vfx/vfx_frost_zone.png",
   "./assets/generated/vfx/vfx_radiant_wave.png",
   "./assets/generated/vfx/vfx_holy_beam.png",

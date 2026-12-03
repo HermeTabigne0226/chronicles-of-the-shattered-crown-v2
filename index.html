@@ -245,7 +245,7 @@
 
       <div class="menu-meta-pills">
         <span id="menu-records-strip" class="menu-records-strip">Floor 1 · 0 Shards</span>
-        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.1</span>
+        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.2</span>
       </div>
 
       <p class="story-lead menu-exit-status" aria-live="polite"></p>
@@ -1680,6 +1680,14 @@
                       <option value="5">5 Minutes</option>
                     </select>
                   </div>
+                  <div id="pvp-hook-map-field" class="pvp-field" hidden>
+                    <label for="pvp-hook-map">Hook Wars Arena</label>
+                    <select id="pvp-hook-map" class="pvp-solo-select">
+                      <option value="river" selected>Emerald River Gorge (Classic)</option>
+                      <option value="lava">Molten Foundry Chasm (Heavy Cover)</option>
+                      <option value="void">Abyssal Void Rift (Ricochet Bumpers)</option>
+                    </select>
+                  </div>
                   <div class="pvp-field">
                     <label for="pvp-room-pass">Password <span class="hint-text">(optional)</span></label>
                     <input id="pvp-room-pass" type="password" maxlength="20" placeholder="Leave blank for public room" />
@@ -1835,6 +1843,14 @@
                     <option value="3">3 Minutes</option>
                     <option value="4">4 Minutes</option>
                     <option value="5">5 Minutes</option>
+                  </select>
+                </div>
+                <div id="pvp-host-hook-map-wrap" class="pvp-host-coop-boss-inline" hidden>
+                  <label for="pvp-room-hook-map" class="pvp-host-map-label">Arena:</label>
+                  <select id="pvp-room-hook-map" class="pvp-solo-select pvp-room-coop-select">
+                    <option value="river" selected>Emerald River Gorge</option>
+                    <option value="lava">Molten Foundry Chasm</option>
+                    <option value="void">Abyssal Void Rift</option>
                   </select>
                 </div>
               </div>
@@ -2118,7 +2134,7 @@
         <div class="setting-row">
           <div>
             <strong>Installed Version</strong>
-            <span id="update-current-ver">v.1.5.0.1</span>
+            <span id="update-current-ver">v.1.5.0.2</span>
           </div>
           <span id="update-latest-badge" class="menu-version-badge" style="position:static">Checking...</span>
         </div>

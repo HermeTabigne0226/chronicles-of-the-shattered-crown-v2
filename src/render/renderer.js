@@ -862,10 +862,18 @@ export function renderFrame(ts) {
   // Hook Wars 2.5D Warcraft-Style Elevated Grass Banks, Cliff Shore, Sunken River & Meat Hook Sprites
   if (s.isHookWars && Array.isArray(lvl.hookRiverX)) {
     const r0 = lvl.rooms?.[0];
+    const hmCfg = lvl.hookMapCfg || {};
+    const riverColors = hmCfg.riverColors || ["rgba(12, 74, 110, 0.94)", "rgba(2, 132, 199, 0.88)", "rgba(12, 74, 110, 0.94)"];
+    const rippleColor = hmCfg.rippleColor || "rgba(224, 242, 254, 0.42)";
+    const bankColor = hmCfg.bankColor || "#334155";
+    const pillarTop = hmCfg.pillarTop || "#475569";
+    const pillarSide = hmCfg.pillarSide || "#1e293b";
+    const pillarStroke = hmCfg.pillarStroke || "#94a3b8";
+
     if (r0) {
       const riverLeft = lvl.hookRiverX[0];
       const riverRight = lvl.hookRiverX[lvl.hookRiverX.length - 1];
-      // 1. Elevated grass banks + dirt shoreline + 2.5D stone pillars
+      // 1. Elevated banks + shoreline + 2.5D stone pillars
       for (let ty = r0.y; ty < r0.y + r0.h; ty++) {
         for (let tx = r0.x; tx < r0.x + r0.w; tx++) {
           const tile = lvl.grid[ty]?.[tx];
@@ -875,10 +883,14 @@ export function renderFrame(ts) {
             const isShore = tx === riverLeft - 1 || tx === riverRight + 1;
             ctx.fillStyle = isShore
               ? ((tx + ty) % 2 === 0 ? "rgba(168, 108, 48, 0.84)" : "rgba(146, 90, 38, 0.84)")
-              : ((tx + ty) % 2 === 0 ? "rgba(38, 152, 42, 0.68)" : "rgba(29, 128, 34, 0.68)");
+              : hmCfg.id === "lava"
+                ? ((tx + ty) % 2 === 0 ? "rgba(68, 64, 60, 0.72)" : "rgba(41, 37, 36, 0.72)")
+                : hmCfg.id === "void"
+                  ? ((tx + ty) % 2 === 0 ? "rgba(49, 46, 129, 0.62)" : "rgba(30, 27, 75, 0.62)")
+                  : ((tx + ty) % 2 === 0 ? "rgba(38, 152, 42, 0.68)" : "rgba(29, 128, 34, 0.68)");
             ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
             if (!isShore && ((tx * 17 + ty * 31) % 4 === 0)) {
-              ctx.fillStyle = "rgba(134, 239, 172, 0.28)";
+              ctx.fillStyle = hmCfg.id === "lava" ? "rgba(251, 146, 60, 0.22)" : hmCfg.id === "void" ? "rgba(192, 132, 252, 0.22)" : "rgba(134, 239, 172, 0.28)";
               ctx.fillRect(px + 6, py + 7, 4, 2);
               ctx.fillRect(px + 20, py + 21, 3, 2);
             }
@@ -894,41 +906,41 @@ export function renderFrame(ts) {
             // 2.5D Raised Stone Pillar (drop shadow + front stone face + beveled top cap)
             ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
             ctx.fillRect(px + 4, py + 6, TILE_SIZE, TILE_SIZE);
-            ctx.fillStyle = "#1e293b";
+            ctx.fillStyle = pillarSide;
             ctx.fillRect(px, py + 8, TILE_SIZE, TILE_SIZE - 8);
-            ctx.fillStyle = "#475569";
+            ctx.fillStyle = pillarTop;
             ctx.fillRect(px, py - 6, TILE_SIZE, TILE_SIZE - 4);
-            ctx.strokeStyle = "#94a3b8";
+            ctx.strokeStyle = pillarStroke;
             ctx.lineWidth = 1.5;
             ctx.strokeRect(px + 1, py - 5, TILE_SIZE - 2, TILE_SIZE - 6);
           }
         }
       }
 
-      // 2. Sunken 2.5D River with cliff drop-offs, water gradient, shadow & flowing ripples
+      // 2. Sunken 2.5D River/Chasm with cliff drop-offs, gradient, shadow & flowing ripples
       const rx = riverLeft * TILE_SIZE;
       const rw = lvl.hookRiverX.length * TILE_SIZE;
       const ry = r0.y * TILE_SIZE;
       const rh = r0.h * TILE_SIZE;
       ctx.save();
       const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
-      grad.addColorStop(0, "rgba(12, 74, 110, 0.94)");
-      grad.addColorStop(0.5, "rgba(2, 132, 199, 0.88)");
-      grad.addColorStop(1, "rgba(12, 74, 110, 0.94)");
+      grad.addColorStop(0, riverColors[0]);
+      grad.addColorStop(0.5, riverColors[1]);
+      grad.addColorStop(1, riverColors[2]);
       ctx.fillStyle = grad;
       ctx.fillRect(rx, ry, rw, rh);
 
       // 2.5D Cliff Bank Drop-off Walls + Water Shadows
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = bankColor;
       ctx.fillRect(rx, ry, 7, rh);
       ctx.fillRect(rx + rw - 7, ry, 7, rh);
       ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
       ctx.fillRect(rx + 7, ry, 10, rh);
       ctx.fillRect(rx + rw - 17, ry, 10, rh);
 
-      // Flowing water ripples & shoreline foam
+      // Flowing water/lava/void ripples
       const flowY = (ts * 0.045) % 34;
-      ctx.strokeStyle = "rgba(224, 242, 254, 0.42)";
+      ctx.strokeStyle = rippleColor;
       ctx.lineWidth = 1.8;
       for (let wy = ry + flowY; wy < ry + rh - 8; wy += 34) {
         ctx.beginPath();
@@ -937,13 +949,44 @@ export function renderFrame(ts) {
         ctx.stroke();
       }
       // 2.5D Outer Stone Cliff Walls framing the top & bottom of the arena
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = bankColor;
       ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE - 10, r0.w * TILE_SIZE, 10);
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = pillarSide;
       ctx.fillRect(r0.x * TILE_SIZE, (r0.y + r0.h) * TILE_SIZE, r0.w * TILE_SIZE, 12);
       ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
       ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE, r0.w * TILE_SIZE, 6);
       ctx.restore();
+    }
+
+    // Crystal Ricochet Bumpers (Abyssal Void Rift)
+    if (Array.isArray(lvl.hookBumpers) && lvl.hookBumpers.length > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(ts * 0.006);
+      for (const bmp of lvl.hookBumpers) {
+        const bx = (bmp.x + 0.5) * TILE_SIZE;
+        const by = (bmp.y + 0.5) * TILE_SIZE;
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 10, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 14 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#7e22ce";
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 13);
+        ctx.lineTo(bx + 11, by);
+        ctx.lineTo(bx, by + 13);
+        ctx.lineTo(bx - 11, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#e9d5ff";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Destructible Cover Crates
@@ -979,35 +1022,41 @@ export function renderFrame(ts) {
       const rx = activeRune.x * TILE_SIZE;
       const ry = activeRune.y * TILE_SIZE - 4 + Math.sin(ts * 0.006) * 3;
       const rc = activeRune.color || "#38bdf8";
+      const runeImg = activeRune.assetKey ? assets[activeRune.assetKey] : null;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
       ctx.beginPath();
       ctx.ellipse(rx, activeRune.y * TILE_SIZE + 6, 13, 6, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = rc;
-      if (!lowOrMobileGfx) {
-        ctx.shadowColor = rc;
-        ctx.shadowBlur = 12;
+      if (runeImg && (runeImg.naturalWidth || runeImg.width)) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(runeImg, rx - 15, ry - 15, 30, 30);
+      } else {
+        ctx.fillStyle = rc;
+        if (!lowOrMobileGfx) {
+          ctx.shadowColor = rc;
+          ctx.shadowBlur = 12;
+        }
+        ctx.beginPath();
+        ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+        ctx.fill();
+        if (!lowOrMobileGfx) ctx.shadowBlur = 0;
       }
-      ctx.beginPath();
-      ctx.arc(rx, ry, 8, 0, Math.PI * 2);
-      ctx.fill();
-      if (!lowOrMobileGfx) ctx.shadowBlur = 0;
       ctx.fillStyle = "#f8fafc";
       ctx.font = "bold 9px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(activeRune.name || "RUNE", rx, ry - 12);
+      ctx.fillText(activeRune.name || "RUNE", rx, ry - 16);
       ctx.restore();
     }
 
-    // Subtle Aim Guide Line when ready to hook
+    // Subtle Aim Guide Line when ready to hook (supports Twin Hook V-spread)
     if (!s.hookWarsInFlight && s.player && s.player.hp > 0 && Number.isFinite(s.player.aimAngle)) {
       const p = s.player;
       const guideLen = (s.hookWarsBuff === "long" ? 21.5 : 16.5) * TILE_SIZE;
       const gx0 = p.x * TILE_SIZE;
       const gy0 = p.y * TILE_SIZE - 4;
-      const gx1 = gx0 + Math.cos(p.aimAngle) * guideLen;
-      const gy1 = gy0 + Math.sin(p.aimAngle) * guideLen;
+      const guideAngles = s.hookWarsBuff === "double" ? [p.aimAngle - 0.12, p.aimAngle + 0.12] : [p.aimAngle];
       ctx.save();
       ctx.strokeStyle =
         s.hookWarsBuff === "crimson"
@@ -1016,13 +1065,19 @@ export function renderFrame(ts) {
             ? "rgba(56, 189, 248, 0.34)"
             : s.hookWarsBuff === "long"
               ? "rgba(168, 85, 247, 0.34)"
-              : "rgba(250, 204, 21, 0.22)";
+              : s.hookWarsBuff === "double"
+                ? "rgba(250, 204, 21, 0.42)"
+                : s.hookWarsBuff === "frost"
+                  ? "rgba(103, 232, 249, 0.4)"
+                  : "rgba(250, 204, 21, 0.22)";
       ctx.lineWidth = 1.6;
       ctx.setLineDash([6, 8]);
-      ctx.beginPath();
-      ctx.moveTo(gx0, gy0);
-      ctx.lineTo(gx1, gy1);
-      ctx.stroke();
+      for (const ga of guideAngles) {
+        ctx.beginPath();
+        ctx.moveTo(gx0, gy0);
+        ctx.lineTo(gx0 + Math.cos(ga) * guideLen, gy0 + Math.sin(ga) * guideLen);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1047,37 +1102,58 @@ export function renderFrame(ts) {
 
     const hookAnimIdx = Math.floor(ts * 0.016);
     for (const hk of s.hookWarsHooks || []) {
+      const ox = (Number.isFinite(hk.originX) ? hk.originX : hk.startX) * TILE_SIZE;
+      const oy = (Number.isFinite(hk.originY) ? hk.originY : hk.startY) * TILE_SIZE - 8;
       const sx = hk.startX * TILE_SIZE;
       const sy = hk.startY * TILE_SIZE - 8;
       const ex = hk.x * TILE_SIZE;
       const ey = hk.y * TILE_SIZE - 8;
-      const lenPx = Math.hypot(ex - sx, ey - sy);
+      const chainPts = hk.bouncePoint
+        ? [
+            { x: ox, y: oy },
+            { x: hk.bouncePoint.x * TILE_SIZE, y: hk.bouncePoint.y * TILE_SIZE - 8 },
+            { x: ex, y: ey },
+          ]
+        : [
+            { x: sx, y: sy },
+            { x: ex, y: ey },
+          ];
 
       // 2.5D aerial shadow cast onto grass/water below the flying hook
       ctx.save();
       ctx.strokeStyle = "rgba(0, 0, 0, 0.34)";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(sx, sy + 14);
-      ctx.lineTo(ex, ey + 14);
+      ctx.moveTo(chainPts[0].x, chainPts[0].y + 14);
+      for (let pi = 1; pi < chainPts.length; pi++) {
+        ctx.lineTo(chainPts[pi].x, chainPts[pi].y + 14);
+      }
       ctx.stroke();
       ctx.restore();
 
       const chainImg = assets.reaver_hook_chain;
       if (chainImg && (chainImg.naturalWidth || chainImg.width)) {
         const segStep = 13;
-        const steps = Math.max(1, Math.floor(lenPx / segStep));
-        for (let st = 1; st < steps; st++) {
-          const t = st / steps;
-          drawHookStrip(chainImg, sx + (ex - sx) * t, sy + (ey - sy) * t, 16, 9, hk.angle, 0);
+        for (let pi = 0; pi < chainPts.length - 1; pi++) {
+          const p0 = chainPts[pi];
+          const p1 = chainPts[pi + 1];
+          const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const segAng = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+          const steps = Math.max(1, Math.floor(segLen / segStep));
+          for (let st = 1; st < steps; st++) {
+            const t = st / steps;
+            drawHookStrip(chainImg, p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t, 16, 9, segAng, 0);
+          }
         }
       } else {
         ctx.save();
-        ctx.strokeStyle = hk.latched ? "#f43f5e" : "#cbd5e1";
+        ctx.strokeStyle = hk.latched ? "#f43f5e" : hk.frost ? "#67e8f9" : "#cbd5e1";
         ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(ex, ey);
+        ctx.moveTo(chainPts[0].x, chainPts[0].y);
+        for (let pi = 1; pi < chainPts.length; pi++) {
+          ctx.lineTo(chainPts[pi].x, chainPts[pi].y);
+        }
         ctx.stroke();
         ctx.restore();
       }
@@ -1862,6 +1938,18 @@ export function renderFrame(ts) {
 
   if ((p.manaShieldTimer || 0) > 0) {
     drawManaShieldVisual(ctx, assets, ts, p.x, p.y, pz * 0.5, p.manaShieldTimer);
+  }
+  if (s.isHookWars && s.hookWarsBuff === "aegis") {
+    const awPulse = 0.5 + 0.5 * Math.sin(ts * 0.009);
+    ctx.save();
+    ctx.strokeStyle = `rgba(74, 222, 128, ${(0.58 + awPulse * 0.32).toFixed(2)})`;
+    ctx.fillStyle = `rgba(74, 222, 128, ${(0.1 + awPulse * 0.08).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(p.x * TILE_SIZE, p.y * TILE_SIZE - pz * 0.5, 22 + awPulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   if ((p.frozenTimer || 0) > 0 && (assets.vfx_freeze_encase || assets.vfx_frozen_crystal)) {

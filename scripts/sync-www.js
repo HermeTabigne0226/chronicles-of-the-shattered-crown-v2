@@ -15,6 +15,7 @@ const ITEMS_TO_COPY = [
   "assets/knob_arrow.svg",
   "assets/dash_icon.png",
   "assets/reaver-hook-sprites",
+  "assets/generated/hook_runes",
   "assets/generated/game_logo.png",
   "assets/jan_gamedev_logo.jpg",
   "assets/generated/dungeon_tiles.png",

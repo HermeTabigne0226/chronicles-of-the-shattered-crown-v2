@@ -291,6 +291,12 @@ export const ASSET_MANIFEST = {
     vfx_reaver_hw_5: "assets/reaver/New folder (2)/VFX 5/sprite-sheet.png",
     vfx_reaver_hw_6: "assets/reaver/New folder (2)/VFX 6/sprite-sheet.png",
   vfx_reaver_hw_7: "assets/reaver/New folder (2)/VFX 7/sprite-sheet.png",
+  hook_rune_haste: "assets/generated/hook_runes/rune_haste.png",
+  hook_rune_long: "assets/generated/hook_runes/rune_long.png",
+  hook_rune_crimson: "assets/generated/hook_runes/rune_crimson.png",
+  hook_rune_double: "assets/generated/hook_runes/rune_double.png",
+  hook_rune_frost: "assets/generated/hook_runes/rune_frost.png",
+  hook_rune_aegis: "assets/generated/hook_runes/rune_aegis.png",
 };
 
 export async function loadAllAssets(onProgress = null) {
