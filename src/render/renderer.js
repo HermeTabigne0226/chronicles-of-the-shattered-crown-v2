@@ -120,7 +120,9 @@ let lastMenuBgRenderTs = 0;
 
 export function renderFrame(ts) {
   const s = runtime.state;
+  const lvl = s.level;
   const assets = runtime.assets;
+  const lowOrMobileGfx = isMobileLayout() || runtime.meta.settings?.graphicsQuality === "low";
   if (!runtime.lastFrameTime) runtime.lastFrameTime = ts;
   const rawDt = (ts - runtime.lastFrameTime) / 1000;
   runtime.lastFrameTime = ts;
@@ -265,7 +267,6 @@ export function renderFrame(ts) {
     runtime.shakeOffset.y = 0;
   }
 
-  const lvl = s.level;
   let actTileKey = lvl.act?.tileSheet;
   if (lvl.act?.id === 4 || actTileKey === "act4_tiles") {
     const hc = s.player?.heroClass;
@@ -984,12 +985,14 @@ export function renderFrame(ts) {
       ctx.ellipse(rx, activeRune.y * TILE_SIZE + 6, 13, 6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = rc;
-      ctx.shadowColor = rc;
-      ctx.shadowBlur = 12;
+      if (!lowOrMobileGfx) {
+        ctx.shadowColor = rc;
+        ctx.shadowBlur = 12;
+      }
       ctx.beginPath();
       ctx.arc(rx, ry, 8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.shadowBlur = 0;
+      if (!lowOrMobileGfx) ctx.shadowBlur = 0;
       ctx.fillStyle = "#f8fafc";
       ctx.font = "bold 9px sans-serif";
       ctx.textAlign = "center";
@@ -1406,7 +1409,7 @@ export function renderFrame(ts) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, (va.alpha ?? 1) * fade));
       const vfxFilter = va.filter || ((va.sheetKey === "vfx_reaver_crimson_vortex" || va.sheetKey === "vfx_reaver_pact_chalice" || va.sheetKey === "vfx_doom_mark" || va.sheetKey === "vfx_reaver_chain_lash" || va.sheetKey === "vfx_reaver_chain_bind") ? "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)" : null);
-      if (vfxFilter) ctx.filter = vfxFilter;
+      if (vfxFilter && !lowOrMobileGfx) ctx.filter = vfxFilter;
       ctx.translate(vx, vy);
       if (liveAng) ctx.rotate(liveAng);
       if (va.flipX) ctx.scale(-1, 1);
@@ -1493,7 +1496,7 @@ export function renderFrame(ts) {
     }
 
     ctx.save();
-    if (e.isBoss) {
+    if (e.isBoss && !lowOrMobileGfx) {
       ctx.shadowColor = "rgba(0, 0, 0, 0.96)";
       ctx.shadowBlur = 6;
     }
@@ -1821,15 +1824,27 @@ export function renderFrame(ts) {
   if (p.iFrames > 0 && !p.leap && Math.floor(ts / 60) % 2 === 0) ctx.globalAlpha = 0.55;
   if (p.heroClass === "reaver" && ((p.tempAtkTimer || 0) > 0 || (p.retributionTimer || 0) > 0 || (p.crimsonFlashTimer || 0) > 0 || Boolean(p.ultCharge?.isEclipse))) {
     const glowPulse = 0.5 + 0.5 * Math.sin(ts * 0.01);
-    const cf = (p.crimsonFlashTimer || 0) > 0 ? Math.min(1, p.crimsonFlashTimer / (p.crimsonFlashMax || 0.65)) : 0;
-    const outlineAlpha = (0.75 + glowPulse * 0.25).toFixed(2);
-    const glowBlur = (6 + glowPulse * 7 + cf * 8).toFixed(1);
-    const outlineRgb = (p.tempAtkTimer || 0) > 0 ? "255,42,85" : "244,63,94";
-    const flashFilter = cf > 0
-      ? ` sepia(${cf.toFixed(2)}) saturate(${(1 + cf * 9).toFixed(2)}) hue-rotate(${(-48 * cf).toFixed(1)}deg) brightness(${(1.06 + glowPulse * 0.1 + cf * 0.32).toFixed(2)})`
-      : ` brightness(${(1.06 + glowPulse * 0.1).toFixed(2)})`;
-    ctx.filter = `drop-shadow(1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(-1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 -1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 0 ${glowBlur}px rgba(255,20,60,0.95))${flashFilter}`;
-  } else {
+    if (lowOrMobileGfx) {
+      ctx.save();
+      ctx.fillStyle =
+        (p.tempAtkTimer || 0) > 0
+          ? `rgba(255, 42, 85, ${(0.24 + glowPulse * 0.16).toFixed(2)})`
+          : `rgba(244, 63, 94, ${(0.22 + glowPulse * 0.15).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(p.x * TILE_SIZE, p.y * TILE_SIZE - pz + 4, heroDrawSize * 0.36, heroDrawSize * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      const cf = (p.crimsonFlashTimer || 0) > 0 ? Math.min(1, p.crimsonFlashTimer / (p.crimsonFlashMax || 0.65)) : 0;
+      const outlineAlpha = (0.75 + glowPulse * 0.25).toFixed(2);
+      const glowBlur = (6 + glowPulse * 7 + cf * 8).toFixed(1);
+      const outlineRgb = (p.tempAtkTimer || 0) > 0 ? "255,42,85" : "244,63,94";
+      const flashFilter = cf > 0
+        ? ` sepia(${cf.toFixed(2)}) saturate(${(1 + cf * 9).toFixed(2)}) hue-rotate(${(-48 * cf).toFixed(1)}deg) brightness(${(1.06 + glowPulse * 0.1 + cf * 0.32).toFixed(2)})`
+        : ` brightness(${(1.06 + glowPulse * 0.1).toFixed(2)})`;
+      ctx.filter = `drop-shadow(1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(-1px 0 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 -1px 0 rgba(${outlineRgb},${outlineAlpha})) drop-shadow(0 0 ${glowBlur}px rgba(255,20,60,0.95))${flashFilter}`;
+    }
+  } else if (!lowOrMobileGfx) {
     ctx.shadowColor = "rgba(0, 0, 0, 0.92)";
     ctx.shadowBlur = 5;
   }
@@ -1976,7 +1991,7 @@ export function renderFrame(ts) {
       if (sl.flipY) ctx.scale(1, -1);
       ctx.globalAlpha = t > 0.8 ? Math.max(0.15, (1 - t) / 0.2) : 1;
       const slashFilter = sl.filter || (sl.sheetKey.startsWith("vfx_reaver_slash_") ? "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)" : null);
-      if (slashFilter) ctx.filter = slashFilter;
+      if (slashFilter && !lowOrMobileGfx) ctx.filter = slashFilter;
       drawGridVfxFrame(ctx, assets[sl.sheetKey], meta, frameIdx, -dw * 0.45, -dh * 0.5, dw, dh);
       ctx.restore();
       continue;
@@ -2069,7 +2084,7 @@ export function renderFrame(ts) {
         const boost = pr.projKind === "arcane_orb" && pr.pierce ? 1.2 : 1;
         const dw = sheetSpec.dw * boost;
         const dh = sheetSpec.dh * boost;
-        if (sheetSpec.filter) ctx.filter = sheetSpec.filter;
+        if (sheetSpec.filter && !lowOrMobileGfx) ctx.filter = sheetSpec.filter;
         drawGridVfxFrame(ctx, sheetImg, sheetMeta, fIdx, -dw * 0.55, -dh / 2, dw, dh);
       } else if (pr.isArrow && assets.arrow_proj) {
         if (pr.fireTrail || pr.pierce) {
@@ -2688,7 +2703,7 @@ function drawPowerUpAura(ctx, assets, ts, entity, ez = 0) {
     const dh = dw * (meta.fh / meta.fw);
     const riseY = isReaver ? prog * 12 : 0;
     ctx.globalAlpha = isReaver ? Math.sin(prog * Math.PI) * 0.92 : 0.88;
-    if (isReaver) ctx.filter = "sepia(1) saturate(8) hue-rotate(-48deg) brightness(1.05) contrast(1.2)";
+    if (isReaver && !isMobileLayout() && runtime.meta.settings?.graphicsQuality !== "low") ctx.filter = "sepia(1) saturate(8) hue-rotate(-48deg) brightness(1.05) contrast(1.2)";
     drawGridVfxFrame(
       ctx,
       sheet,
@@ -2723,7 +2738,7 @@ function drawHasteRegenAura(ctx, assets, ts, entity, ez = 0) {
     const dw = 64;
     const dh = dw * (meta.fh / meta.fw);
     ctx.globalAlpha = 0.88;
-    if (isReaver && !useElectric) ctx.filter = "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)";
+    if (isReaver && !useElectric && !isMobileLayout() && runtime.meta.settings?.graphicsQuality !== "low") ctx.filter = "sepia(1) saturate(8) hue-rotate(-48deg) brightness(0.95) contrast(1.25)";
     drawGridVfxFrame(
       ctx,
       sheet,

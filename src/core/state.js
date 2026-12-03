@@ -67,7 +67,11 @@ export function loadMeta() {
       showPerf: true,
       mobileButtonSize: "small",
       floatingText: "all",
-      graphicsQuality: "high",
+      graphicsQuality:
+        typeof window !== "undefined" &&
+        (window.innerWidth <= 900 || window.innerHeight <= 540 || Boolean(window.Capacitor || window.AndroidApp))
+          ? "medium"
+          : "high",
       compactNumbers: true,
       autoPickupConsumables: true,
       autoPickupEquipment: false,

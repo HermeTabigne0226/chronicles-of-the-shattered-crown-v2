@@ -127,7 +127,7 @@ if (fs.existsSync(path.join(DIST, "index.html"))) {
   const wwwAssets = path.join(WWW, "assets");
   if (fs.existsSync(wwwAssets)) {
     for (const entry of fs.readdirSync(wwwAssets)) {
-      if (/^index-[A-Za-z0-9_-]+\.(js|css)$/.test(entry)) {
+      if (/^(index|phaser)-[A-Za-z0-9_-]+\.(js|css)$/.test(entry)) {
         fs.unlinkSync(path.join(wwwAssets, entry));
       }
     }

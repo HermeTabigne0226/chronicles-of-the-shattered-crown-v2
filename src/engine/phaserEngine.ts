@@ -33,6 +33,10 @@ export function mountPhaserEngine(): Phaser.Game | null {
     backgroundColor: "#06080d",
     pixelArt: true,
     roundPixels: true,
+    render: {
+      antialias: false,
+      powerPreference: "high-performance",
+    },
     banner: false,
     input: {
       mouse: false,

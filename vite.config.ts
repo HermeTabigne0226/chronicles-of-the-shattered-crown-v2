@@ -22,5 +22,13 @@ export default defineConfig({
     target: "es2022",
     outDir: "dist",
     assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 1600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/node_modules[\\/]phaser/.test(id)) return "phaser";
+        },
+      },
+    },
   },
 });

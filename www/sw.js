@@ -1,4 +1,4 @@
-const CACHE_NAME = "shattered-crown-v222-72eaef6e";
+const CACHE_NAME = "shattered-crown-v223-9644de06";
 
 const PRECACHE_URLS = [
   "./",
@@ -15,7 +15,7 @@ const PRECACHE_URLS = [
   "./assets/game_logo-B_rJjVgK.png",
   "./assets/goblin_catacombs_pit_1795795312387-BSk1DCNi.jpg",
   "./assets/health_potion-1Y8N7r3Y.png",
-  "./assets/index-CMNLGlHE.js",
+  "./assets/index-Dq5wJ0rq.js",
   "./assets/index-Q4g2q0AB.css",
   "./assets/jan_gamedev_logo-Dxt9jcSs.jpg",
   "./assets/joystick_base-2xU3nKIa.png",
@@ -30,6 +30,7 @@ const PRECACHE_URLS = [
   "./assets/passive_gilded-XThFXJsB.png",
   "./assets/passive_mage-UqXMWagS.png",
   "./assets/passive_ranger-SQCgAo1g.png",
+  "./assets/phaser-DIUF0PZB.js",
   "./assets/reaver_1a_sanguine_reap-BCUIk-ns.png",
   "./assets/reaver_2a_crimson_vortex-pEugQm4I.png",
   "./assets/reaver_2b_sanguine_chains-8lT1eS9c.png",

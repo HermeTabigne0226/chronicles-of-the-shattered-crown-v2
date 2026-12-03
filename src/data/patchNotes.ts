@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0";
+export const GAME_VERSION = "v.1.5.0.1";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,16 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.1",
+    title: "Mobile FPS Optimization, Boss Intro Camera Fix & Build Polish",
+    notes: [
+      "Mobile FPS & WebGL Optimization: Disabled heavy multi-pass Bloom and idle PostFX FBO passes on mobile, added camera-frustum tile & prop culling, cached canvas geometry & torch light sorting, capped mobile Light2D lights, and defaulted fresh mobile profiles to Medium graphics.",
+      "2D Canvas Filter Optimization: Removed expensive mobile drop-shadow, shadowBlur, and per-frame VFX ctx.filter chains during combat and Crimson Reaver buffs.",
+      "Boss Introduction Fix: Fixed a frame crash in renderFrame() during boss intros so the camera now smoothly centers on the boss for the drop-slam and intro banner before easing back to the hero.",
+      "Faster Loading & Caching: Split Phaser 3 into a dedicated vendor bundle chunk for faster PWA and mobile reloads.",
+    ],
+  },
   {
     version: "v.1.5.0",
     title: "Hook Wars Mode, Astral & Imperial UI, Skill Tester Sandbox & PvP Polish",

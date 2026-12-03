@@ -331,6 +331,22 @@ export class DungeonLightScene extends Phaser.Scene {
   private lastHp = -1;
   private lastResizeW = 0;
   private lastResizeH = 0;
+  private lastHostLeft = -1;
+  private lastHostTop = -1;
+  private lastHostW = -1;
+  private lastHostH = -1;
+  private nextGeomSyncAt = 0;
+  private tilesHidden = false;
+  private lastTileBounds = { minX: 0, maxX: -1, minY: 0, maxY: -1 };
+  private cachedVisibleTorches: PropLike[] = [];
+  private nextTorchSortAt = 0;
+  private lastTorchLevelRef: unknown = null;
+
+  private isMobileDevice(): boolean {
+    if (typeof window === "undefined") return false;
+    const w = window as unknown as { Capacitor?: unknown; AndroidApp?: unknown };
+    return Boolean(w.Capacitor || w.AndroidApp) || window.innerWidth <= 900 || window.innerHeight <= 540;
+  }
 
   constructor() {
     super({ key: "DungeonLightScene" });
@@ -414,7 +430,7 @@ export class DungeonLightScene extends Phaser.Scene {
       for (let i = 0; i < MAX_FX_LIGHTS; i++) {
         this.fxLights.push(this.lights.addLight(0, 0, 95, 0x7dd3fc, 0));
       }
-      this.bloomEffect = this.cameras.main.postFX.addBloom(0xffffff, 1, 1, 1.0, this.baseBloomStrength, 4);
+      this.bloomEffect = this.cameras.main.postFX.addBloom(0xffffff, 1, 1, 1.0, this.baseBloomStrength, 2);
       this.vignetteEffect = this.cameras.main.postFX.addVignette(0.5, 0.5, 0.92, 0.28);
       this.colorMatrixEffect = this.cameras.main.postFX.addColorMatrix();
       this.attachTileNormalMaps();
@@ -771,14 +787,15 @@ export class DungeonLightScene extends Phaser.Scene {
     const gameCanvas = document.getElementById("game-canvas") as HTMLCanvasElement | null;
     const host = document.getElementById("phaser-world-layer");
     if (gameCanvas && host) {
-      this.syncCanvasGeometry(gameCanvas, host);
+      this.syncCanvasGeometry(gameCanvas, host, time);
     }
 
+    const isMobile = this.isMobileDevice();
     const quality =
       (runtime.meta as { settings?: { graphicsQuality?: string } } | null)?.settings?.graphicsQuality ?? "high";
     this.baseBloomStrength = quality === "medium" ? 0.24 : 0.36;
     if (this.bloomEffect) {
-      this.bloomEffect.active = quality !== "low";
+      this.bloomEffect.active = !isMobile && quality !== "low";
       if (quality !== this.lastQuality && !this.bloomTween) {
         this.bloomEffect.strength = this.baseBloomStrength;
       }
@@ -905,8 +922,36 @@ export class DungeonLightScene extends Phaser.Scene {
       this.attachNormalMapToTexture("boss_arena_tile");
     }
 
-    for (let y = 0; y < MAP_H; y++) {
-      for (let x = 0; x < MAP_W; x++) {
+    this.tilesHidden = false;
+    const zoom = Math.max(0.5, cam.zoom || 1);
+    const viewW = cam.width / zoom;
+    const viewH = cam.height / zoom;
+    const centerX = cam.scrollX + cam.width * 0.5;
+    const centerY = cam.scrollY + cam.height * 0.5;
+    const minX = Math.max(0, Math.floor((centerX - viewW * 0.5) / TILE_SIZE) - 2);
+    const maxX = Math.min(MAP_W - 1, Math.ceil((centerX + viewW * 0.5) / TILE_SIZE) + 2);
+    const minY = Math.max(0, Math.floor((centerY - viewH * 0.5) / TILE_SIZE) - 2);
+    const maxY = Math.min(MAP_H - 1, Math.ceil((centerY + viewH * 0.5) / TILE_SIZE) + 2);
+
+    const prev = this.lastTileBounds;
+    if (prev.maxX >= prev.minX && prev.maxY >= prev.minY) {
+      const py0 = Math.max(0, prev.minY);
+      const py1 = Math.min(MAP_H - 1, prev.maxY);
+      const px0 = Math.max(0, prev.minX);
+      const px1 = Math.min(MAP_W - 1, prev.maxX);
+      for (let y = py0; y <= py1; y++) {
+        for (let x = px0; x <= px1; x++) {
+          if (x < minX || x > maxX || y < minY || y > maxY) {
+            this.tileSprites[y]?.[x]?.setVisible(false);
+            this.wallShadows[y]?.[x]?.setVisible(false);
+          }
+        }
+      }
+    }
+    this.lastTileBounds = { minX, maxX, minY, maxY };
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
         const sprite = this.tileSprites[y]?.[x];
         const shadow = this.wallShadows[y]?.[x];
         if (!sprite) continue;
@@ -1106,22 +1151,29 @@ export class DungeonLightScene extends Phaser.Scene {
   private updatePostFx(state: StateLike, time: number, quality: string): void {
     const p = state.player;
     if (!p) return;
+    const isMobile = this.isMobileDevice();
     if (this.vignetteEffect) {
       const hpRatio = (p.maxHp ?? 0) > 0 ? p.hp / (p.maxHp ?? 1) : 1;
-      if (p.hp > 0 && hpRatio <= 0.3) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 0.0085);
-        this.vignetteEffect.radius = 0.84;
-        this.vignetteEffect.strength = 0.36 + pulse * 0.16;
-      } else if ((state.bossIntroTimer ?? 0) > 0 || p.ultCharge?.isEclipse) {
-        this.vignetteEffect.radius = 0.85;
-        this.vignetteEffect.strength = 0.44;
-      } else {
-        this.vignetteEffect.radius = 0.92;
-        this.vignetteEffect.strength = quality === "low" ? 0.2 : 0.28;
+      const lowHp = p.hp > 0 && hpRatio <= 0.3;
+      const urgentVignette = lowHp || (state.bossIntroTimer ?? 0) > 0 || Boolean(p.ultCharge?.isEclipse);
+      this.vignetteEffect.active = isMobile || quality === "low" ? urgentVignette : true;
+      if (this.vignetteEffect.active) {
+        if (lowHp) {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 0.0085);
+          this.vignetteEffect.radius = 0.84;
+          this.vignetteEffect.strength = 0.36 + pulse * 0.16;
+        } else if ((state.bossIntroTimer ?? 0) > 0 || p.ultCharge?.isEclipse) {
+          this.vignetteEffect.radius = 0.85;
+          this.vignetteEffect.strength = 0.44;
+        } else {
+          this.vignetteEffect.radius = 0.92;
+          this.vignetteEffect.strength = 0.28;
+        }
       }
     }
     if (this.colorMatrixEffect) {
       const mood = (state.dyingTimer ?? 0) > 0 ? "dying" : (p.chilled ?? 0) > 0 ? "chilled" : "normal";
+      this.colorMatrixEffect.active = mood !== "normal";
       if (mood !== this.lastColorMood) {
         this.lastColorMood = mood;
         this.colorMatrixEffect.reset();
@@ -1136,10 +1188,11 @@ export class DungeonLightScene extends Phaser.Scene {
   }
 
   private emitProjectileTrails(state: StateLike, time: number, quality: string): void {
-    if (quality === "low" || !this.propSparkEmitter || time < this.nextProjTrailAt) return;
-    this.nextProjTrailAt = time + (quality === "medium" ? 85 : 48);
+    const isMobile = this.isMobileDevice();
+    if (quality === "low" || (isMobile && quality !== "high") || !this.propSparkEmitter || time < this.nextProjTrailAt) return;
+    this.nextProjTrailAt = time + (isMobile ? 100 : quality === "medium" ? 85 : 48);
     const projs = state.projectiles ?? [];
-    const maxTrails = Math.min(6, projs.length);
+    const maxTrails = Math.min(isMobile ? 3 : 6, projs.length);
     for (let i = 0; i < maxTrails; i++) {
       const pr = projs[i];
       const hex = parseCssColorToHex(pr.color, 0x7dd3fc);
@@ -1149,8 +1202,9 @@ export class DungeonLightScene extends Phaser.Scene {
   }
 
   private emitLocalPropSparks(state: StateLike, time: number, quality: string): void {
-    if (quality === "low" || !this.propSparkEmitter || !state.level || time < this.nextPropSparkAt) return;
-    this.nextPropSparkAt = time + (quality === "medium" ? 420 : 260);
+    const isMobile = this.isMobileDevice();
+    if (quality === "low" || (isMobile && quality !== "high") || !this.propSparkEmitter || !state.level || time < this.nextPropSparkAt) return;
+    this.nextPropSparkAt = time + (isMobile ? 520 : quality === "medium" ? 420 : 260);
     const props = state.level.props ?? [];
     for (const prop of props) {
       if (!state.level.visible?.[prop.y]?.[prop.x]) continue;
@@ -1356,7 +1410,10 @@ export class DungeonLightScene extends Phaser.Scene {
     let propIdx = 0;
     let renderedAnyProp = false;
     const props = lvl.props ?? [];
+    const b = this.lastTileBounds;
+    const hasBounds = b.maxX >= b.minX && b.maxY >= b.minY;
     for (const pr of props) {
+      if (hasBounds && (pr.x < b.minX - 1 || pr.x > b.maxX + 1 || pr.y < b.minY - 1 || pr.y > b.maxY + 1)) continue;
       if (!lvl.explored?.[pr.y]?.[pr.x]) continue;
       let texKey: string | null = null;
       let drawX = pr.x * TILE_SIZE + TILE_SIZE * 0.5;
@@ -1441,19 +1498,39 @@ export class DungeonLightScene extends Phaser.Scene {
     this.pulseLightExpiresAt = this.time.now + durationMs;
   }
 
-  private syncCanvasGeometry(gameCanvas: HTMLCanvasElement, host: HTMLElement): void {
+  private syncCanvasGeometry(gameCanvas: HTMLCanvasElement, host: HTMLElement, time: number): void {
     const cw = Math.max(1, gameCanvas.width);
     const ch = Math.max(1, gameCanvas.height);
-    if (cw !== this.lastResizeW || ch !== this.lastResizeH) {
+    const resized = cw !== this.lastResizeW || ch !== this.lastResizeH;
+    if (resized) {
       this.lastResizeW = cw;
       this.lastResizeH = ch;
       this.scale.resize(cw, ch);
     }
 
-    host.style.left = `${gameCanvas.offsetLeft}px`;
-    host.style.top = `${gameCanvas.offsetTop}px`;
-    host.style.width = `${gameCanvas.clientWidth}px`;
-    host.style.height = `${gameCanvas.clientHeight}px`;
+    if (resized || time >= this.nextGeomSyncAt) {
+      this.nextGeomSyncAt = time + 250;
+      const left = gameCanvas.offsetLeft;
+      const top = gameCanvas.offsetTop;
+      const width = gameCanvas.clientWidth;
+      const height = gameCanvas.clientHeight;
+      if (left !== this.lastHostLeft) {
+        this.lastHostLeft = left;
+        host.style.left = `${left}px`;
+      }
+      if (top !== this.lastHostTop) {
+        this.lastHostTop = top;
+        host.style.top = `${top}px`;
+      }
+      if (width !== this.lastHostW) {
+        this.lastHostW = width;
+        host.style.width = `${width}px`;
+      }
+      if (height !== this.lastHostH) {
+        this.lastHostH = height;
+        host.style.height = `${height}px`;
+      }
+    }
   }
 
   private resolveTileSheetKey(lvl: NonNullable<StateLike["level"]>, heroClass?: string): string {
@@ -1562,17 +1639,43 @@ export class DungeonLightScene extends Phaser.Scene {
       this.pulseLight.setIntensity(0);
     }
 
+    const isMobile = this.isMobileDevice();
+    const quality =
+      (runtime.meta as { settings?: { graphicsQuality?: string } } | null)?.settings?.graphicsQuality ?? "high";
+    const maxTorches = isMobile
+      ? quality === "low"
+        ? 3
+        : 5
+      : quality === "low"
+        ? 6
+        : quality === "medium"
+          ? 10
+          : this.torchLights.length;
+    const maxFxLights = isMobile
+      ? quality === "low"
+        ? 2
+        : 3
+      : quality === "low"
+        ? 3
+        : quality === "medium"
+          ? 5
+          : this.fxLights.length;
+
     let torchIdx = 0;
     const props = state.level.props ?? [];
-    const visibleTorches = props
-      .filter((prop) => prop.kind === "torch" && Boolean(state.level?.visible?.[prop.y]?.[prop.x]))
-      .sort((a, b) => {
-        const da = (a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y);
-        const db = (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y);
-        return da - db;
-      });
-    for (const prop of visibleTorches) {
-      if (torchIdx >= this.torchLights.length) break;
+    if (this.lastTorchLevelRef !== state.level || time >= this.nextTorchSortAt) {
+      this.lastTorchLevelRef = state.level;
+      this.nextTorchSortAt = time + 160;
+      this.cachedVisibleTorches = props
+        .filter((prop) => prop.kind === "torch" && Boolean(state.level?.visible?.[prop.y]?.[prop.x]))
+        .sort((a, b) => {
+          const da = (a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y);
+          const db = (b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y);
+          return da - db;
+        });
+    }
+    for (const prop of this.cachedVisibleTorches) {
+      if (torchIdx >= maxTorches || torchIdx >= this.torchLights.length) break;
       const light = this.torchLights[torchIdx++];
       let lx = prop.x * TILE_SIZE + TILE_SIZE / 2;
       let ly = prop.y * TILE_SIZE + TILE_SIZE / 2;
@@ -1587,7 +1690,7 @@ export class DungeonLightScene extends Phaser.Scene {
     }
     if (!state.isPvp && Array.isArray(state.level?.voidOutposts)) {
       for (const vo of state.level.voidOutposts) {
-        if (torchIdx >= this.torchLights.length) break;
+        if (torchIdx >= maxTorches || torchIdx >= this.torchLights.length) break;
         if (state.level.explored?.[vo.y]?.[vo.x]) continue;
         const d = Math.hypot(vo.x + 0.5 - p.x, vo.y + 0.5 - p.y);
         if (d > 12.5) continue;
@@ -1608,7 +1711,7 @@ export class DungeonLightScene extends Phaser.Scene {
       if (r0) {
         const rx = ((r0.x + r0.w / 2) * TILE_SIZE);
         for (const ryTile of [r0.y + 3, r0.y + Math.floor(r0.h / 2), r0.y + r0.h - 3]) {
-          if (fxIdx >= this.fxLights.length) break;
+          if (fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) break;
           const light = this.fxLights[fxIdx++];
           light.setPosition(rx, ryTile * TILE_SIZE);
           light.setColor(0x38bdf8);
@@ -1619,7 +1722,7 @@ export class DungeonLightScene extends Phaser.Scene {
     }
     if (state.isCoopRaid) {
       for (const hero of [p, state.pvpOpponent]) {
-        if (!hero?.isDowned || fxIdx >= this.fxLights.length) continue;
+        if (!hero?.isDowned || fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) continue;
         const light = this.fxLights[fxIdx++];
         light.setPosition(hero.x * TILE_SIZE, hero.y * TILE_SIZE);
         light.setColor(0x4ade80);
@@ -1627,7 +1730,7 @@ export class DungeonLightScene extends Phaser.Scene {
         light.setIntensity(2.1 + Math.sin(time * 0.014) * 0.55);
       }
       for (const sh of state.level?.coopShrines ?? []) {
-        if ((sh.cd ?? 0) > 0 || fxIdx >= this.fxLights.length) continue;
+        if ((sh.cd ?? 0) > 0 || fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) continue;
         const light = this.fxLights[fxIdx++];
         light.setPosition(sh.x * TILE_SIZE, sh.y * TILE_SIZE);
         light.setColor(parseCssColorToHex(sh.color, 0xfbbf24));
@@ -1636,7 +1739,7 @@ export class DungeonLightScene extends Phaser.Scene {
       }
       if (state.coopSeals?.active) {
         for (const seal of state.coopSeals.spots ?? []) {
-          if (fxIdx >= this.fxLights.length) break;
+          if (fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) break;
           const light = this.fxLights[fxIdx++];
           light.setPosition(seal.x * TILE_SIZE, seal.y * TILE_SIZE);
           light.setColor(0x38bdf8);
@@ -1646,14 +1749,14 @@ export class DungeonLightScene extends Phaser.Scene {
       }
     }
     for (const proj of state.projectiles ?? []) {
-      if (fxIdx >= this.fxLights.length) break;
+      if (fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) break;
       const light = this.fxLights[fxIdx++];
       light.setPosition(proj.x * TILE_SIZE, proj.y * TILE_SIZE);
       light.setColor(parseCssColorToHex(proj.color, 0x7dd3fc));
       light.setIntensity(1.1);
     }
     for (const ring of state.rings ?? []) {
-      if (fxIdx >= this.fxLights.length) break;
+      if (fxIdx >= maxFxLights || fxIdx >= this.fxLights.length) break;
       const light = this.fxLights[fxIdx++];
       light.setPosition(ring.x, ring.y);
       light.setColor(parseCssColorToHex(ring.color, 0xfde047));
@@ -1665,6 +1768,9 @@ export class DungeonLightScene extends Phaser.Scene {
   }
 
   private setAllTilesHidden(): void {
+    if (this.tilesHidden) return;
+    this.tilesHidden = true;
+    this.lastTileBounds = { minX: 0, maxX: -1, minY: 0, maxY: -1 };
     for (let y = 0; y < this.tileSprites.length; y++) {
       for (let x = 0; x < this.tileSprites[y].length; x++) {
         this.tileSprites[y][x].setVisible(false);
