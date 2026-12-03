@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Shattered Crown" />
   <meta name="theme-color" content="#0c0e14" />
-  <script type="module" crossorigin src="./assets/index-B6ZJGHsq.js"></script>
+  <script type="module" crossorigin src="./assets/index-C94NgX1Q.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/phaser-DIUF0PZB.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-COrhVjPq.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-CahVgCSu.css">
 </head>
 <body>
   <!-- Studio Intro Animation -->
@@ -246,7 +246,7 @@
 
       <div class="menu-meta-pills">
         <span id="menu-records-strip" class="menu-records-strip">Floor 1 · 0 Shards</span>
-        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.3</span>
+        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.4</span>
       </div>
 
       <p class="story-lead menu-exit-status" aria-live="polite"></p>
@@ -624,6 +624,11 @@
 
             <div class="touch-right-cluster">
               <button type="button" id="touch-skill-1" class="touch-skill-btn s1" data-spell-idx="0"></button>
+              <div id="touch-hook-cancel" class="touch-hook-cancel" aria-hidden="true" hidden>✕</div>
+              <div id="hook-rune-badge" class="hook-rune-badge" aria-live="polite" hidden>
+                <img id="hook-rune-badge-img" src="" alt="" />
+                <span id="hook-rune-badge-timer" class="hook-rune-badge-timer"></span>
+              </div>
               <button type="button" id="touch-skill-2" class="touch-skill-btn s2" data-spell-idx="1"></button>
               <button type="button" id="touch-skill-3" class="touch-skill-btn s3" data-spell-idx="2"></button>
               <button type="button" id="touch-skill-4" class="touch-skill-btn s4 ult" data-spell-idx="3"></button>
@@ -1687,6 +1692,7 @@
                       <option value="river" selected>Emerald River Gorge (Classic)</option>
                       <option value="lava">Molten Foundry Chasm (Heavy Cover)</option>
                       <option value="void">Abyssal Void Rift (Ricochet Bumpers)</option>
+                      <option value="random">Random Arena</option>
                     </select>
                   </div>
                   <div class="pvp-field">
@@ -1852,6 +1858,7 @@
                     <option value="river" selected>Emerald River Gorge</option>
                     <option value="lava">Molten Foundry Chasm</option>
                     <option value="void">Abyssal Void Rift</option>
+                    <option value="random">Random Arena</option>
                   </select>
                 </div>
               </div>
@@ -2135,7 +2142,7 @@
         <div class="setting-row">
           <div>
             <strong>Installed Version</strong>
-            <span id="update-current-ver">v.1.5.0.3</span>
+            <span id="update-current-ver">v.1.5.0.4</span>
           </div>
           <span id="update-latest-badge" class="menu-version-badge" style="position:static">Checking...</span>
         </div>

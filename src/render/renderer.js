@@ -1155,10 +1155,12 @@ export function renderFrame(ts) {
       ctx.save();
       if (isHoldAiming) {
         const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
+        const isCancelAim = Boolean(hookTouchAim.cancelled);
         for (const ga of guideAngles) {
           const ray = traceHookRay(ga);
-          const hitRgb =
-            ray.hitKind === "enemy"
+          const hitRgb = isCancelAim
+            ? "239, 68, 68"
+            : ray.hitKind === "enemy"
               ? "244, 63, 94"
               : ray.hitKind === "rune"
                 ? "56, 189, 248"
@@ -1218,9 +1220,9 @@ export function renderFrame(ts) {
           ctx.moveTo(lx, ly + tickIn); ctx.lineTo(lx, ly + tickOut);
           ctx.stroke();
 
-          if (ray.hitKind !== "max") {
-            const tag = ray.hitKind === "enemy" ? "LOCKED!" : ray.hitKind === "rune" ? "RUNE" : "BLOCKED";
-            ctx.fillStyle = "#ffffff";
+          if (isCancelAim || ray.hitKind !== "max") {
+            const tag = isCancelAim ? "CANCEL" : ray.hitKind === "enemy" ? "LOCKED!" : ray.hitKind === "rune" ? "RUNE" : "BLOCKED";
+            ctx.fillStyle = isCancelAim ? "#fecdd3" : "#ffffff";
             ctx.font = "bold 9px sans-serif";
             ctx.textAlign = "center";
             ctx.fillText(tag, lx, ly - reticleRad - 7);

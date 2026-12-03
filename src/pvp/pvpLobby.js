@@ -1065,7 +1065,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       const isHookRoom = rm.mode === "hookwars";
       if (roomTitleEl) roomTitleEl.textContent = `${rm.name}${rm.hasPassword ? " 🔒" : ""}`;
       if (roomMetaEl) {
-        const hookArenaNames = { river: "Emerald River Gorge", lava: "Molten Foundry Chasm", void: "Abyssal Void Rift" };
+        const hookArenaNames = { river: "Emerald River Gorge", lava: "Molten Foundry Chasm", void: "Abyssal Void Rift", random: "Random Arena" };
         roomMetaEl.textContent = isHookRoom
           ? `Hook Wars: ${hookArenaNames[rm.hookMapId] || "Emerald River Gorge"} · ${rm.hookTimeLimitMin || 2} Min Match (Most Hooks Wins)`
           : isCoopRoom
@@ -1412,7 +1412,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       startSoloHookWarsMatch({
         heroName: fighterName,
         hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
-        hookMapId: hookMapSelect?.value || "river",
+        hookMapId: "random",
       });
     };
   }

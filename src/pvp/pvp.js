@@ -8,6 +8,7 @@ import {
   distPointToSegment,
   getActiveSpells,
   getPlayerStats,
+  hookTouchAim,
   moveWithSlide,
   runtime,
   saveMeta,
@@ -598,7 +599,10 @@ export const HOOK_WARS_RUNES = [
 ];
 
 export function buildHookWarsLevel(hookMapId = "river") {
-  const mapCfg = HOOK_WARS_MAPS.find((m) => m.id === hookMapId) || HOOK_WARS_MAPS[0];
+  const resolvedId = hookMapId === "random"
+    ? HOOK_WARS_MAPS[Math.floor(Math.random() * HOOK_WARS_MAPS.length)].id
+    : hookMapId;
+  const mapCfg = HOOK_WARS_MAPS.find((m) => m.id === resolvedId) || HOOK_WARS_MAPS[0];
   const w = 24;
   const h = 16;
   const grid = Array.from({ length: MAP_H }, () => Array(MAP_W).fill(TILE.WALL));
@@ -1491,6 +1495,9 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
   const coopBossQueue = isCoop
     ? (room.coopBossId && room.coopBossId !== "gauntlet" ? [room.coopBossId] : [...COOP_BOSS_ORDER])
     : [];
+  if (isHookWars && room.isBotMatch && room.isRandomHookMap) {
+    room.hookMapId = HOOK_WARS_MAPS[Math.floor(Math.random() * HOOK_WARS_MAPS.length)].id;
+  }
   const level = isHookWars
     ? buildHookWarsLevel(room.hookMapId || "river")
     : isCoop
@@ -1546,6 +1553,7 @@ function setupPvpMatchEntities(room, mySlot, isNextRound = false) {
     hookWarsBuff: null,
     hookWarsBuffTimer: 0,
     hookWarsStreak: 0,
+    hookWarsStats: { thrown: 0, landed: 0, longestDist: 0, bestStreak: 0, runesSnatched: 0 },
     hookWarsRune: null,
     hookWarsRuneTimer: 10.0,
     coopBossId: room.coopBossId || "gauntlet",
@@ -1676,7 +1684,7 @@ function showPvpVsLoadingScreen(room, mySlot, durationMs = 5000) {
     centerBadgeEl.className = `pvp-vs-badge ${isCoop ? "coop" : ""}`;
   }
   const hookMapCfg = isHookWars
-    ? (HOOK_WARS_MAPS.find((m) => m.id === room.hookMapId) || HOOK_WARS_MAPS[0])
+    ? (runtime.state?.level?.hookMapCfg || HOOK_WARS_MAPS.find((m) => m.id === room.hookMapId) || HOOK_WARS_MAPS[0])
     : null;
   document.getElementById("pvp-vs-map-name").textContent = isHookWars
     ? hookMapCfg.name
@@ -1944,15 +1952,19 @@ export function startSoloCoopBotRaid({
   startPvpMatchSession(room, 0);
 }
 
-export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMapId = "river" } = {}) {
+export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMapId = "random" } = {}) {
   const safeMin = Math.max(1, Math.min(5, Math.round(Number(hookTimeLimitMin) || 2)));
-  const safeMap = HOOK_WARS_MAPS.some((m) => m.id === hookMapId) ? hookMapId : "river";
+  const isRandom = !hookMapId || hookMapId === "random";
+  const safeMap = isRandom
+    ? HOOK_WARS_MAPS[Math.floor(Math.random() * HOOK_WARS_MAPS.length)].id
+    : (HOOK_WARS_MAPS.some((m) => m.id === hookMapId) ? hookMapId : "river");
   const room = {
     id: "solo_hook_wars",
     name: "Hook Wars vs AI Butcher",
     mode: "hookwars",
     hookTimeLimitMin: safeMin,
     hookMapId: safeMap,
+    isRandomHookMap: isRandom,
     mapId: 0,
     round: 1,
     scores: [0, 0],
@@ -3730,6 +3742,15 @@ function updatePvpArenaHazards(dt) {
       }
     }
   }
+  if (clearLocalHooks || clearOppHooks) {
+    s.hookWarsHooks = (s.hookWarsHooks || []).filter(
+      (hk) => !(clearLocalHooks && hk.owner === "local") && !(clearOppHooks && hk.owner === "opp")
+    );
+    if (clearLocalHooks) {
+      s.hookWarsInFlight = false;
+      s.hookWarsCd = 0;
+    }
+  }
 }
 
 function pickRandomPvpPowerupSpot(lvl, active = []) {
@@ -3986,7 +4007,7 @@ function applyRemoteOpponentAction(msg) {
   if (!s?.isPvp || !msg.action) return;
   const act = msg.action;
   const opp = s.pvpOpponent;
-  if (s.isHookWars && (act.kind === "hook_cast" || act.kind === "hook_hit" || act.kind === "hook_score")) {
+  if (s.isHookWars && typeof act.kind === "string" && act.kind.startsWith("hook_")) {
     handleRemoteHookAction(act);
     return;
   }
@@ -4521,14 +4542,30 @@ function handleRemoteMatchOver(msg) {
   showPvpMatchOverlay({
     isWin: won,
     isBotMatch,
-    eyebrow: isBotMatch ? "SOLO AI SPARRING · MATCH COMPLETE" : "PVP ARENA · MATCH COMPLETE",
-    title: won ? `VICTORY! ${winnerName} Wins!` : `DEFEATED — ${winnerName} Wins!`,
-    summary: won
-      ? isBotMatch
-        ? `You defeated ${oppName} (${mySc} - ${oppSc}) in Solo Sparring!`
-        : `You defeated ${oppName} (${mySc} - ${oppSc}) and earned +2 Soul Shards!`
-      : `${oppName} claimed the arena (${mySc} - ${oppSc}).`,
-    statsHtml: `
+    eyebrow: s.isHookWars
+      ? "HOOK WARS · MATCH COMPLETE"
+      : isBotMatch
+        ? "SOLO AI SPARRING · MATCH COMPLETE"
+        : "PVP ARENA · MATCH COMPLETE",
+    title: s.isHookWars
+      ? mySc === oppSc
+        ? "DRAW — TIED HOOKS!"
+        : won
+          ? "HOOK MASTER VICTORY!"
+          : "HOOKED TO DEFEAT!"
+      : won
+        ? `VICTORY! ${winnerName} Wins!`
+        : `DEFEATED — ${winnerName} Wins!`,
+    summary: s.isHookWars
+      ? `Final Hook Score: ${mySc} - ${oppSc}`
+      : won
+        ? isBotMatch
+          ? `You defeated ${oppName} (${mySc} - ${oppSc}) in Solo Sparring!`
+          : `You defeated ${oppName} (${mySc} - ${oppSc}) and earned +2 Soul Shards!`
+        : `${oppName} claimed the arena (${mySc} - ${oppSc}).`,
+    statsHtml: s.isHookWars
+      ? buildHookWarsStatsHtml(s, mySc, oppSc)
+      : `
       <div class="stat-pill"><span>SCORE</span><strong>${mySc} - ${oppSc}</strong></div>
       <div class="stat-pill"><span>DAMAGE DEALT</span><strong>${dmgTotal.toLocaleString()}</strong></div>
       <div class="stat-pill"><span>CRITS LANDED</span><strong>${critsTotal.toLocaleString()}</strong></div>
@@ -4945,6 +4982,15 @@ function updateCoopRaidFrame(dt) {
       }
     }
   }
+  if (clearLocalHooks || clearOppHooks) {
+    s.hookWarsHooks = (s.hookWarsHooks || []).filter(
+      (hk) => !(clearLocalHooks && hk.owner === "local") && !(clearOppHooks && hk.owner === "opp")
+    );
+    if (clearLocalHooks) {
+      s.hookWarsInFlight = false;
+      s.hookWarsCd = 0;
+    }
+  }
 }
 
 function advanceToNextCoopBoss(nextIdx, nextBossId) {
@@ -5140,6 +5186,8 @@ export function launchLocalHook(angle) {
   if (!s?.isHookWars || !p || p.hp <= 0 || s.pvpRoundEnded || s.runEnded) return;
   if (s.hookWarsInFlight || (s.hookWarsCd || 0) > 0) return;
   s.hookWarsInFlight = true;
+  if (!s.hookWarsStats) s.hookWarsStats = { thrown: 0, landed: 0, longestDist: 0, bestStreak: 0, runesSnatched: 0 };
+  s.hookWarsStats.thrown += 1;
   p.anim = "cast";
   p.animTimer = 0.42;
   p.aimAngle = angle;
@@ -5253,6 +5301,7 @@ function handleRemoteHookAction(act) {
       p.chilled = Math.max(p.chilled || 0, 2.4);
     }
     sfx.hookLatch?.();
+    if (act.headshot) sfx.hookHeadshot?.();
     const hitLabel = act.frost
       ? `FROST HOOK! -${dmg}`
       : act.headshot
@@ -5267,13 +5316,40 @@ function handleRemoteHookAction(act) {
       p.y = mySpawn.y + 0.5;
       p.hp = 1000;
       p.iFrames = 1.6;
+      s.hookWarsHooks = (s.hookWarsHooks || []).filter((hk) => hk.owner !== "local");
+      s.hookWarsInFlight = false;
+      s.hookWarsCd = 0;
+      hookTouchAim.active = false;
+      hookTouchAim.x = 0;
+      hookTouchAim.y = 0;
       addFloat(p.x, p.y - 0.5, "RESPAWNED!", "#38bdf8");
       s.hookWarsScore[oppSlot] = (s.hookWarsScore[oppSlot] || 0) + 1;
+      broadcastPvpAction({ kind: "hook_clear" });
       broadcastPvpAction({ kind: "hook_score", scores: [...s.hookWarsScore] });
     }
+  } else if (act.kind === "hook_clear") {
+    s.hookWarsHooks = (s.hookWarsHooks || []).filter((hk) => hk.owner !== "opp");
   } else if (act.kind === "hook_score" && Array.isArray(act.scores)) {
     s.hookWarsScore = [...act.scores];
   }
+}
+
+function buildHookWarsStatsHtml(s, mySc, oppSc) {
+  const st = s.hookWarsStats || {};
+  const thrown = Math.max(0, Math.round(st.thrown || 0));
+  const landed = Math.max(0, Math.round(st.landed || 0));
+  const accPct = thrown > 0 ? Math.min(100, Math.round((landed / thrown) * 100)) : 0;
+  const longest = Number(st.longestDist || 0).toFixed(1);
+  const bestStreak = Math.max(0, Math.round(st.bestStreak || 0));
+  const runes = Math.max(0, Math.round(st.runesSnatched || 0));
+  return `
+    <div class="stat-pill"><span>SCORE</span><strong>${mySc} - ${oppSc}</strong></div>
+    <div class="stat-pill"><span>ACCURACY</span><strong>${accPct}% (${landed}/${thrown})</strong></div>
+    <div class="stat-pill"><span>LONGEST HOOK</span><strong>${longest}m</strong></div>
+    <div class="stat-pill"><span>BEST STREAK</span><strong>${bestStreak}x</strong></div>
+    <div class="stat-pill"><span>RUNES SNATCHED</span><strong>${runes}</strong></div>
+    <div class="stat-pill"><span>ARENA</span><strong>${s.level?.pvpMap?.name || "Hook Wars"}</strong></div>
+  `;
 }
 
 export function finishHookWarsByTime() {
@@ -5297,6 +5373,7 @@ export function finishHookWarsByTime() {
     eyebrow: "HOOK WARS · TIME EXPIRED",
     title: isDraw ? "DRAW — TIED HOOKS!" : won ? "HOOK MASTER VICTORY!" : "HOOKED TO DEFEAT!",
     summary: `Final Hook Score: ${mySc} - ${oppSc}`,
+    statsHtml: buildHookWarsStatsHtml(s, mySc, oppSc),
     isBotMatch: Boolean(s.isHookWarsBot),
   });
 }
@@ -5324,23 +5401,39 @@ function updateHookWarsFrame(dt) {
     }
   }
 
-  // Center River Rune spawner (host or solo bot)
-  const rmArena = lvl.rooms?.[0] || { cx: Math.floor(MAP_W / 2), cy: Math.floor(MAP_H / 2) };
+  // Center River Rune spawner & current flow (host or solo bot spawns; all clients flow)
+  const rmArena = lvl.rooms?.[0] || { x: 6, y: 4, w: 24, h: 16, cx: Math.floor(MAP_W / 2), cy: Math.floor(MAP_H / 2) };
   if (!s.hookWarsRune && (s.isHookWarsBot || s.pvpMySlot === 0)) {
-    s.hookWarsRuneTimer = Math.max(0, (s.hookWarsRuneTimer ?? 10.0) - dt);
+    s.hookWarsRuneTimer = Math.max(0, (s.hookWarsRuneTimer ?? 8.0) - dt);
     if (s.hookWarsRuneTimer <= 0) {
-      s.hookWarsRuneTimer = 16.0;
+      s.hookWarsRuneTimer = 14.0;
       const pick = HOOK_WARS_RUNES[Math.floor(Math.random() * HOOK_WARS_RUNES.length)];
       const riverLeft = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] : rmArena.cx;
+      const baseX = riverLeft + 1.0;
       s.hookWarsRune = {
         ...pick,
-        x: riverLeft + 1.0,
-        y: rmArena.cy + 0.5 + (Math.random() - 0.5) * 7.0,
+        baseX,
+        x: baseX,
+        y: rmArena.y + 1.15,
+        flowVy: 1.35,
+        swayPhase: Math.random() * Math.PI * 2,
       };
-      addFloat(s.hookWarsRune.x, s.hookWarsRune.y - 0.6, `${pick.name} SPAWNED!`, pick.color);
+      addFloat(s.hookWarsRune.x, s.hookWarsRune.y - 0.4, `${pick.name} SPAWNED!`, pick.color);
       if (!s.isHookWarsBot && pvpNet.connected) {
         broadcastPvpAction({ kind: "hook_rune_spawn", rune: s.hookWarsRune });
       }
+    }
+  }
+  if (s.hookWarsRune) {
+    s.hookWarsRune.y += (s.hookWarsRune.flowVy || 1.35) * dt;
+    s.hookWarsRune.swayPhase = (s.hookWarsRune.swayPhase || 0) + dt * 2.8;
+    const rxBase = Number.isFinite(s.hookWarsRune.baseX)
+      ? s.hookWarsRune.baseX
+      : (Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] + 1.0 : rmArena.cx + 1.0);
+    s.hookWarsRune.x = rxBase + Math.sin(s.hookWarsRune.swayPhase) * 0.24;
+    if (s.hookWarsRune.y > rmArena.y + rmArena.h - 0.85) {
+      s.hookWarsRune = null;
+      s.hookWarsRuneTimer = 8.0;
     }
   }
 
@@ -5470,6 +5563,8 @@ function updateHookWarsFrame(dt) {
   // Update flying/retracting hooks
   const riverLeft = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[0] : rmArena.cx;
   const riverRight = Array.isArray(lvl.hookRiverX) ? lvl.hookRiverX[1] : rmArena.cx + 1;
+  let clearLocalHooks = false;
+  let clearOppHooks = false;
   for (let i = (s.hookWarsHooks || []).length - 1; i >= 0; i--) {
     const hk = s.hookWarsHooks[i];
     if (hk.phase === "extend") {
@@ -5489,6 +5584,10 @@ function updateHookWarsFrame(dt) {
         addFloat(hk.x, hk.y - 0.5, "RUNE SNATCHED!", hk.latchedRune.color || "#38bdf8");
         if (!s.isHookWarsBot && pvpNet.connected && hk.owner === "local") {
           broadcastPvpAction({ kind: "hook_rune_grab" });
+        }
+        if (hk.owner === "local") {
+          if (!s.hookWarsStats) s.hookWarsStats = { thrown: 0, landed: 0, longestDist: 0, bestStreak: 0, runesSnatched: 0 };
+          s.hookWarsStats.runesSnatched += 1;
         }
         continue;
       }
@@ -5560,9 +5659,14 @@ function updateHookWarsFrame(dt) {
         const isHeadshot = hk.dist >= 9.5;
         const dmg = isHeadshot || hk.crimson ? 1000 : hk.frost ? 650 : 500;
         sfx.hookLatch?.();
+        if (isHeadshot) sfx.hookHeadshot?.();
         spawnBurst(target.x, target.y, hk.frost ? "#67e8f9" : hk.crimson ? "#fb7185" : "#f43f5e", 16, 1.3);
         if (hk.owner === "local") {
           s.hookWarsStreak = (s.hookWarsStreak || 0) + 1;
+          if (!s.hookWarsStats) s.hookWarsStats = { thrown: 0, landed: 0, longestDist: 0, bestStreak: 0, runesSnatched: 0 };
+          s.hookWarsStats.landed += 1;
+          s.hookWarsStats.longestDist = Math.max(s.hookWarsStats.longestDist || 0, hk.dist || 0);
+          s.hookWarsStats.bestStreak = Math.max(s.hookWarsStats.bestStreak || 0, s.hookWarsStreak);
           const distStr = `${hk.dist.toFixed(1)}m`;
           const streakStr =
             s.hookWarsStreak >= 4
@@ -5603,6 +5707,8 @@ function updateHookWarsFrame(dt) {
               opp.targetY = opp.y;
               opp.hp = 1000;
               opp.frozenTimer = 0;
+              clearOppHooks = true;
+              s.hookWarsBotCd = 1.0;
               addFloat(opp.x, opp.y - 0.5, "RESPAWNED!", "#38bdf8");
             }
           } else {
@@ -5623,6 +5729,12 @@ function updateHookWarsFrame(dt) {
             p.y = mySpawn.y + 0.5;
             p.hp = 1000;
             p.iFrames = 1.6;
+            clearLocalHooks = true;
+            s.hookWarsInFlight = false;
+            s.hookWarsCd = 0;
+            hookTouchAim.active = false;
+            hookTouchAim.x = 0;
+            hookTouchAim.y = 0;
             addFloat(p.x, p.y - 0.5, "RESPAWNED!", "#38bdf8");
           }
         }
@@ -5672,6 +5784,15 @@ function updateHookWarsFrame(dt) {
           }
         }
       }
+    }
+  }
+  if (clearLocalHooks || clearOppHooks) {
+    s.hookWarsHooks = (s.hookWarsHooks || []).filter(
+      (hk) => !(clearLocalHooks && hk.owner === "local") && !(clearOppHooks && hk.owner === "opp")
+    );
+    if (clearLocalHooks) {
+      s.hookWarsInFlight = false;
+      s.hookWarsCd = 0;
     }
   }
 }

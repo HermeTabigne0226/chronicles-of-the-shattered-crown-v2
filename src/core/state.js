@@ -22,7 +22,7 @@ export const keys = new Set();
 export const mouse = { x: null, y: null, inside: false, down: false };
 export const touchMove = { x: 0, y: 0, active: false };
 export const touchAim = { x: 0, y: 0, angle: 0, active: false };
-export const hookTouchAim = { x: 0, y: 0, angle: 0, active: false, dragged: false };
+export const hookTouchAim = { x: 0, y: 0, angle: 0, active: false, dragged: false, cancelled: false };
 export const camera = { x: 0, y: 0 };
 
 export const runtime = {

@@ -711,6 +711,34 @@ export function updateCooldownUI() {
       tDashCd.classList.remove("oom");
     }
   }
+  const runeBadge = document.getElementById("hook-rune-badge");
+  const runeImg = document.getElementById("hook-rune-badge-img");
+  const runeTimer = document.getElementById("hook-rune-badge-timer");
+  if (runeBadge && runeImg && runeTimer) {
+    const buffKind = s.isHookWars ? s.hookWarsBuff : null;
+    const buffRem = s.hookWarsBuffTimer || 0;
+    const HOOK_RUNE_BADGE_META = {
+      haste: { src: "assets/generated/hook_runes/rune_haste.png", color: "#38bdf8" },
+      long: { src: "assets/generated/hook_runes/rune_long.png", color: "#a855f7" },
+      crimson: { src: "assets/generated/hook_runes/rune_crimson.png", color: "#f43f5e" },
+      double: { src: "assets/generated/hook_runes/rune_double.png", color: "#facc15" },
+      frost: { src: "assets/generated/hook_runes/rune_frost.png", color: "#67e8f9" },
+      aegis: { src: "assets/generated/hook_runes/rune_aegis.png", color: "#4ade80" },
+    };
+    const meta = buffKind && buffRem > 0 ? HOOK_RUNE_BADGE_META[buffKind] : null;
+    if (meta) {
+      runeBadge.hidden = false;
+      runeBadge.style.setProperty("--rune-color", meta.color);
+      if (runeBadge.dataset.kind !== buffKind) {
+        runeBadge.dataset.kind = buffKind;
+        runeImg.src = meta.src;
+      }
+      runeTimer.textContent = `${Math.ceil(buffRem)}s`;
+    } else {
+      runeBadge.hidden = true;
+      delete runeBadge.dataset.kind;
+    }
+  }
   const skillBtn = document.getElementById("btn-skills");
   const ptsEl = document.getElementById("skill-points-count");
   const mSkillBtn = document.getElementById("mhud-btn-skills");

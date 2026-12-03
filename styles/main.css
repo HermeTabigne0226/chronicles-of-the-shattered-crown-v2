@@ -2045,11 +2045,92 @@ body.hookwars-active:not(.browser-hud) #touch-skill-1.hook-aiming img {
   transition: none;
   filter: brightness(1.18) drop-shadow(0 0 6px rgba(250, 204, 21, 0.7));
 }
+body.hookwars-active:not(.browser-hud) #touch-skill-1.hook-cancelling {
+  border-color: #ef4444;
+  box-shadow: 0 0 22px rgba(239, 68, 68, 0.72);
+}
 body.hookwars-active:not(.browser-hud) #touch-btn-dash {
   right: 128px;
   bottom: 26px;
   width: 62px;
   height: 62px;
+}
+.touch-hook-cancel {
+  position: absolute;
+  right: 122px;
+  bottom: 112px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #fecdd3;
+  background: rgba(127, 29, 29, 0.86);
+  border: 2px solid rgba(248, 113, 113, 0.88);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
+  pointer-events: none;
+  z-index: 8;
+  transition: transform 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
+}
+.touch-hook-cancel[hidden] {
+  display: none !important;
+}
+.touch-hook-cancel.armed {
+  transform: scale(1.24);
+  background: rgba(220, 38, 38, 0.96);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.95);
+}
+.hook-rune-badge {
+  position: absolute;
+  right: 26px;
+  bottom: 122px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 24, 0.88);
+  border: 2px solid var(--rune-color, #38bdf8);
+  box-shadow: 0 0 14px var(--rune-color, #38bdf8);
+  pointer-events: none;
+  z-index: 7;
+}
+.hook-rune-badge[hidden] {
+  display: none !important;
+}
+.hook-rune-badge img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.hook-rune-badge-timer {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(8, 11, 20, 0.95);
+  border: 1px solid var(--rune-color, #38bdf8);
+  color: #f8fafc;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+body.browser-hud .hook-rune-badge {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  width: 46px;
+  height: 46px;
 }
 
 .panel {

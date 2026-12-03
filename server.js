@@ -182,7 +182,7 @@ function sanitizeHookTimeLimit(raw) {
 }
 
 function sanitizeHookMapId(raw) {
-  return ["river", "lava", "void"].includes(raw) ? raw : "river";
+  return ["river", "lava", "void", "random"].includes(raw) ? raw : "river";
 }
 
 function serializeRoomFor(room, viewerIp) {
@@ -415,6 +415,10 @@ function finishCoopRaid(room, victory, summary = {}) {
 function launchPvpRoomMatch(room) {
   clearRoomAutoStart(room);
   clearRoomTimers(room);
+  if (room.mode === "hookwars" && room.hookMapId === "random") {
+    const pool = ["river", "lava", "void"];
+    room.hookMapId = pool[Math.floor(Math.random() * pool.length)];
+  }
   room.lastMatchOver = null;
   room.status = "playing";
   room.round = 1;

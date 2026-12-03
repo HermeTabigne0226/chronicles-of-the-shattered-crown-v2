@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0.3";
+export const GAME_VERSION = "v.1.5.0.4";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,15 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.4",
+    title: "Hook Wars Drag-to-Cancel, Rune Badge, Random Arena & Flowing Runes",
+    notes: [
+      "MOBA Drag-to-Cancel: Added a Drag-to-Cancel zone (`#touch-hook-cancel`) for mobile Hook Wars hold-to-aim controls.",
+      "Active Rune Buff Badge: Added a live active rune sprite & countdown timer badge (`#hook-rune-badge`) during Hook Wars matches.",
+      "Random Arena, Flowing Runes, Respawn Fix & Stats: Added a Random Arena option for Solo AI & Online Hook Wars, river runes that drift downstream with the current, immediate hook reset on death, post-match Hook Accuracy / Longest Hook / Best Streak / Runes Snatched stats, and Headshot SFX.",
+    ],
+  },
   {
     version: "v.1.5.0.3",
     title: "Mobile Hook Wars Hold-to-Aim Controls & Android Auto-Installer Fix",

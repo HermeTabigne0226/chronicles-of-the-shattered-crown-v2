@@ -341,13 +341,19 @@ function setupControls() {
   let hookPointerId = null;
   let hookCenterX = 0;
   let hookCenterY = 0;
+  const hookCancelEl = document.getElementById("touch-hook-cancel");
   const resetHookTouchAim = (btn) => {
     hookPointerId = null;
     hookTouchAim.active = false;
     hookTouchAim.x = 0;
     hookTouchAim.y = 0;
     hookTouchAim.dragged = false;
-    btn?.classList.remove("hook-aiming");
+    hookTouchAim.cancelled = false;
+    btn?.classList.remove("hook-aiming", "hook-cancelling");
+    if (hookCancelEl) {
+      hookCancelEl.hidden = true;
+      hookCancelEl.classList.remove("armed");
+    }
     const img = btn?.querySelector("img");
     if (img) img.style.transform = "";
   };
@@ -373,15 +379,32 @@ function setupControls() {
         hookTouchAim.x = 0;
         hookTouchAim.y = 0;
         hookTouchAim.dragged = false;
+        hookTouchAim.cancelled = false;
         p.aimAngle = initAngle;
         p.facingLeft = Math.cos(initAngle) < 0;
         tBtn.classList.add("hook-aiming");
+        if (hookCancelEl) {
+          hookCancelEl.hidden = false;
+          hookCancelEl.classList.remove("armed");
+        }
         return;
       }
       castSpell(spId);
     });
     tBtn.addEventListener("pointermove", (e) => {
       if (tBtn.dataset.spellId !== "hook_wars_hook" || e.pointerId !== hookPointerId || !hookTouchAim.active) return;
+      let overCancel = false;
+      if (hookCancelEl && !hookCancelEl.hidden) {
+        const cr = hookCancelEl.getBoundingClientRect();
+        const cx = cr.left + cr.width / 2;
+        const cy = cr.top + cr.height / 2;
+        const hitR = Math.max(26, cr.width / 2) + 16;
+        overCancel = Math.hypot(e.clientX - cx, e.clientY - cy) <= hitR;
+      }
+      hookTouchAim.cancelled = overCancel;
+      hookCancelEl?.classList.toggle("armed", overCancel);
+      tBtn.classList.toggle("hook-cancelling", overCancel);
+
       const scale = getTouchCtrlScale();
       const dx = (e.clientX - hookCenterX) / scale;
       const dy = (e.clientY - hookCenterY) / scale;
@@ -391,7 +414,7 @@ function setupControls() {
       const ky = dist > maxPull ? (dy / dist) * maxPull : dy;
       const img = tBtn.querySelector("img");
       if (img) img.style.transform = `translate(${kx}px, ${ky}px)`;
-      if (dist >= 8) {
+      if (!overCancel && dist >= 8) {
         hookTouchAim.dragged = true;
         hookTouchAim.x = dx / dist;
         hookTouchAim.y = dy / dist;
@@ -407,8 +430,9 @@ function setupControls() {
       if (tBtn.dataset.spellId !== "hook_wars_hook" || e.pointerId !== hookPointerId) return;
       const fireAngle = hookTouchAim.angle;
       const wasActive = hookTouchAim.active;
+      const wasCancelled = hookTouchAim.cancelled;
       resetHookTouchAim(tBtn);
-      if (wasActive) {
+      if (wasActive && !wasCancelled) {
         launchLocalHook(fireAngle);
       }
     });
@@ -1007,7 +1031,10 @@ function setupControls() {
     hookTouchAim.x = 0;
     hookTouchAim.y = 0;
     hookTouchAim.dragged = false;
-    document.getElementById("touch-skill-1")?.classList.remove("hook-aiming");
+    hookTouchAim.cancelled = false;
+    document.getElementById("touch-skill-1")?.classList.remove("hook-aiming", "hook-cancelling");
+    const hcEl = document.getElementById("touch-hook-cancel");
+    if (hcEl) { hcEl.hidden = true; hcEl.classList.remove("armed"); }
     const hookImg = document.querySelector("#touch-skill-1 img");
     if (hookImg) hookImg.style.transform = "";
     bgm.pauseForBackground();

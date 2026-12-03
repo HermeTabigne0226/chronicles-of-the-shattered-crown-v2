@@ -4,7 +4,7 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.volumeScale = 1.0;
+    this.volumeScale = 0.62;
     this._noiseBuf = null;
     this._activeVoices = 0;
     this._pan = 0;
@@ -46,8 +46,8 @@ class SoundEngine {
   }
 
   setLevel(level) {
-    const map = { off: 0, low: 0.45, med: 0.75, high: 1.0 };
-    const scale = map[level] ?? 1.0;
+    const map = { off: 0, low: 0.22, med: 0.42, high: 0.62 };
+    const scale = map[level] ?? 0.62;
     this.muted = scale === 0;
     this.volumeScale = scale;
   }
@@ -419,6 +419,9 @@ class SoundEngine {
     this.playTone(90, 0.34, "sawtooth", 0.12, 42);
     setTimeout(() => this.rallyHorn(), 90);
   }
+  hookHeadshot() {
+    this.playClip("assets/audio/headshot_1.ogg", 0.58);
+  }
   playClip(src, volume = 0.55, fallbackSrc = null, rate = 1.0) {
     if (!src || this.muted || typeof Audio === "undefined") return;
     try {
@@ -464,7 +467,7 @@ class MusicPlayer {
     this._fadingAudio = null;
     this._fadeTimer = null;
     this.muted = false;
-    this.volume = 0.22;
+    this.volume = 0.16;
   }
 
   _clearFade() {
@@ -482,8 +485,8 @@ class MusicPlayer {
   }
 
   setLevel(level) {
-    const map = { off: 0, low: 0.14, med: 0.28, high: 0.48 };
-    const vol = map[level] ?? 0.22;
+    const map = { off: 0, low: 0.1, med: 0.2, high: 0.34 };
+    const vol = map[level] ?? 0.16;
     this.volume = vol;
     this.setMuted(vol === 0);
   }

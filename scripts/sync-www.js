@@ -98,6 +98,7 @@ const ITEMS_TO_COPY = [
   "assets/generated/exit_stairs_256x256.png",
   "assets/generated/shards",
   "assets/audio/Shield Block Free Sound Effect.mp3",
+  "assets/audio/headshot_1.ogg",
   "assets/audio/new audio/snes_shattered_crown_menu.ogg",
   "assets/audio/new audio/snes-no-enemy.ogg",
   "assets/audio/new audio/snes_shattered_crown_combat.ogg",

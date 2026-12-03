@@ -1,4 +1,4 @@
-const CACHE_NAME = "shattered-crown-v225";
+const CACHE_NAME = "shattered-crown-v226";
 
 const PRECACHE_URLS = [
   "./",
@@ -10,6 +10,7 @@ const PRECACHE_URLS = [
   "./assets/knob_sword.svg",
   "./assets/knob_wand.svg",
   "./assets/knob_arrow.svg",
+  "./assets/audio/headshot_1.ogg",
   "./assets/generated/hook_runes/rune_haste.png",
   "./assets/generated/hook_runes/rune_long.png",
   "./assets/generated/hook_runes/rune_crimson.png",
