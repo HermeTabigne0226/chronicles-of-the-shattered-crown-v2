@@ -2014,6 +2014,44 @@ body[data-btn-size="big"] {
   }
 }
 
+/* Hook Wars Mobile Controls: Hook & Dash Only (MOBA Hold-to-Aim) */
+body.hookwars-active #touch-atk-wheel,
+body.hookwars-active #touch-skill-2,
+body.hookwars-active #touch-skill-3,
+body.hookwars-active #touch-skill-4 {
+  display: none !important;
+}
+body.hookwars-active:not(.browser-hud) #touch-skill-1 {
+  right: 20px;
+  bottom: 18px;
+  width: 92px;
+  height: 92px;
+  touch-action: none;
+  border-width: 3px;
+  border-color: #f43f5e;
+  background: radial-gradient(circle, rgba(38, 15, 30, 0.92), rgba(15, 23, 42, 0.96));
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.45), inset 0 0 12px rgba(244, 63, 94, 0.25);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
+}
+body.hookwars-active:not(.browser-hud) #touch-skill-1 img {
+  transition: transform 0.06s ease-out, filter 0.15s ease;
+}
+body.hookwars-active:not(.browser-hud) #touch-skill-1.hook-aiming {
+  border-color: #fde047;
+  box-shadow: 0 0 26px rgba(250, 204, 21, 0.78), 0 0 0 12px rgba(244, 63, 94, 0.16);
+  transform: scale(1.05);
+}
+body.hookwars-active:not(.browser-hud) #touch-skill-1.hook-aiming img {
+  transition: none;
+  filter: brightness(1.18) drop-shadow(0 0 6px rgba(250, 204, 21, 0.7));
+}
+body.hookwars-active:not(.browser-hud) #touch-btn-dash {
+  right: 128px;
+  bottom: 26px;
+  width: 62px;
+  height: 62px;
+}
+
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);

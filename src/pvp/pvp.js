@@ -1011,7 +1011,7 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
     runtime.state.pvpRoundEnded = true;
     runtime.state.pvpMatchOverShown = false;
   }
-  document.body.classList.remove("pvp-active");
+  document.body.classList.remove("pvp-active", "hookwars-active");
   const sfHud = document.getElementById("pvp-sf-hud");
   if (sfHud) sfHud.hidden = true;
   const coopHud = document.getElementById("coop-raid-hud");
@@ -2199,6 +2199,7 @@ export function startPvpMatchSession(room, mySlot) {
   runtime.isCanvasVisible = true;
   runtime.lastFrameTime = performance.now();
   document.body.classList.add("pvp-active");
+  document.body.classList.toggle("hookwars-active", isHookWars);
   const mpDlg = document.getElementById("pvp-dialog");
   if (mpDlg?.open) mpDlg.close("match_start");
   if (pvpHooks.hideMainMenu) pvpHooks.hideMainMenu();
@@ -2241,6 +2242,7 @@ export function startPvpRound(room, mySlot) {
   runtime.isCanvasVisible = true;
   runtime.lastFrameTime = performance.now();
   document.body.classList.add("pvp-active");
+  document.body.classList.toggle("hookwars-active", Boolean(runtime.state?.isHookWars || room?.mode === "hookwars"));
   const vsOverlay = document.getElementById("pvp-vs-screen");
   if (vsOverlay) vsOverlay.hidden = true;
   if (pvpHooks.hideMainMenu) pvpHooks.hideMainMenu();

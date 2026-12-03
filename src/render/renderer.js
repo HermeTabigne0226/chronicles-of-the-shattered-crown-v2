@@ -8,6 +8,7 @@ import {
   ctx,
   getRarityInfo,
   getWeaponCategory,
+  hookTouchAim,
   isMobileLayout,
   mobilePortraitCtx,
   mouse,
@@ -1050,33 +1051,194 @@ export function renderFrame(ts) {
       ctx.restore();
     }
 
-    // Subtle Aim Guide Line when ready to hook (supports Twin Hook V-spread)
-    if (!s.hookWarsInFlight && s.player && s.player.hp > 0 && Number.isFinite(s.player.aimAngle)) {
+    // Hook Aim Trajectory & Landing Highlight Indicator (Hold-to-Aim on Mobile, Subtle Guide on Desktop)
+    const isHoldAiming = Boolean(hookTouchAim.active);
+    const showAimGuide = !s.hookWarsInFlight && s.player && s.player.hp > 0 && (isHoldAiming || (!isMobileLayout() && Number.isFinite(s.player.aimAngle)));
+    if (showAimGuide) {
       const p = s.player;
-      const guideLen = (s.hookWarsBuff === "long" ? 21.5 : 16.5) * TILE_SIZE;
-      const gx0 = p.x * TILE_SIZE;
-      const gy0 = p.y * TILE_SIZE - 4;
-      const guideAngles = s.hookWarsBuff === "double" ? [p.aimAngle - 0.12, p.aimAngle + 0.12] : [p.aimAngle];
-      ctx.save();
-      ctx.strokeStyle =
+      const baseAng = isHoldAiming ? hookTouchAim.angle : p.aimAngle;
+      const maxDistTiles = s.hookWarsBuff === "long" ? 21.5 : 16.5;
+      const guideAngles = s.hookWarsBuff === "double" ? [baseAng - 0.12, baseAng + 0.12] : [baseAng];
+      const buffColorRgb =
         s.hookWarsBuff === "crimson"
-          ? "rgba(244, 63, 94, 0.34)"
+          ? "244, 63, 94"
           : s.hookWarsBuff === "haste"
-            ? "rgba(56, 189, 248, 0.34)"
+            ? "56, 189, 248"
             : s.hookWarsBuff === "long"
-              ? "rgba(168, 85, 247, 0.34)"
+              ? "168, 85, 247"
               : s.hookWarsBuff === "double"
-                ? "rgba(250, 204, 21, 0.42)"
+                ? "250, 204, 21"
                 : s.hookWarsBuff === "frost"
-                  ? "rgba(103, 232, 249, 0.4)"
-                  : "rgba(250, 204, 21, 0.22)";
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 8]);
-      for (const ga of guideAngles) {
-        ctx.beginPath();
-        ctx.moveTo(gx0, gy0);
-        ctx.lineTo(gx0 + Math.cos(ga) * guideLen, gy0 + Math.sin(ga) * guideLen);
-        ctx.stroke();
+                  ? "103, 232, 249"
+                  : "250, 204, 21";
+
+      const traceHookRay = (startAngle) => {
+        const pts = [{ x: p.x, y: p.y }];
+        let segStartX = p.x;
+        let segStartY = p.y;
+        let curAng = startAngle;
+        let segDist = 0;
+        let segMax = maxDistTiles;
+        let bounced = false;
+        let hitKind = "max";
+        let endX = p.x;
+        let endY = p.y;
+        const step = 0.25;
+        for (let iter = 0; iter < 160; iter++) {
+          segDist += step;
+          const hx = segStartX + Math.cos(curAng) * segDist;
+          const hy = segStartY + Math.sin(curAng) * segDist;
+          endX = hx;
+          endY = hy;
+
+          if (s.hookWarsRune && Math.hypot(hx - s.hookWarsRune.x, hy - s.hookWarsRune.y) <= 0.85) {
+            hitKind = "rune";
+            endX = s.hookWarsRune.x;
+            endY = s.hookWarsRune.y;
+            break;
+          }
+          let hitCrate = false;
+          if (Array.isArray(lvl.hookCrates) && segDist > 1.1) {
+            for (const c of lvl.hookCrates) {
+              if (!c.broken && Math.hypot(hx - (c.x + 0.5), hy - (c.y + 0.5)) <= 0.72) {
+                hitCrate = true;
+                endX = c.x + 0.5;
+                endY = c.y + 0.5;
+                break;
+              }
+            }
+          }
+          if (hitCrate) {
+            hitKind = "crate";
+            break;
+          }
+          let bouncedNow = false;
+          if (!bounced && segDist > 1.0 && Array.isArray(lvl.hookBumpers)) {
+            for (const bmp of lvl.hookBumpers) {
+              const bx = bmp.x + 0.5;
+              const by = bmp.y + 0.5;
+              if (Math.hypot(hx - bx, hy - by) <= (bmp.r || 0.72)) {
+                const nx = hx - bx;
+                const ny = hy - by;
+                const nLen = Math.hypot(nx, ny) || 1;
+                const ux = nx / nLen;
+                const uy = ny / nLen;
+                const vx = Math.cos(curAng);
+                const vy = Math.sin(curAng);
+                const dot = vx * ux + vy * uy;
+                pts.push({ x: hx, y: hy });
+                curAng = Math.atan2(vy - 2 * dot * uy, vx - 2 * dot * ux);
+                segStartX = hx;
+                segStartY = hy;
+                segDist = 0;
+                segMax = Math.max(6, segMax * 0.65);
+                bounced = true;
+                bouncedNow = true;
+                break;
+              }
+            }
+          }
+          if (bouncedNow) continue;
+          const opp = s.pvpOpponent;
+          if (opp && opp.hp > 0 && Math.hypot(hx - opp.x, hy - opp.y) <= 0.85) {
+            hitKind = "enemy";
+            endX = opp.x;
+            endY = opp.y;
+            break;
+          }
+          if (segDist >= segMax) break;
+        }
+        pts.push({ x: endX, y: endY });
+        return { pts, endX, endY, hitKind };
+      };
+
+      ctx.save();
+      if (isHoldAiming) {
+        const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
+        for (const ga of guideAngles) {
+          const ray = traceHookRay(ga);
+          const hitRgb =
+            ray.hitKind === "enemy"
+              ? "244, 63, 94"
+              : ray.hitKind === "rune"
+                ? "56, 189, 248"
+                : ray.hitKind === "crate"
+                  ? "251, 191, 36"
+                  : buffColorRgb;
+
+          // 1. Translucent Skillshot Corridor
+          ctx.strokeStyle = `rgba(${hitRgb}, ${(0.18 + pulse * 0.08).toFixed(2)})`;
+          ctx.lineWidth = 18;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(ray.pts[0].x * TILE_SIZE, ray.pts[0].y * TILE_SIZE - 4);
+          for (let pi = 1; pi < ray.pts.length; pi++) {
+            ctx.lineTo(ray.pts[pi].x * TILE_SIZE, ray.pts[pi].y * TILE_SIZE - 4);
+          }
+          ctx.stroke();
+
+          // 2. Crisp Center Trajectory Line
+          ctx.strokeStyle = `rgba(${hitRgb}, 0.92)`;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([7, 6]);
+          ctx.lineDashOffset = -(ts * 0.04) % 13;
+          ctx.beginPath();
+          ctx.moveTo(ray.pts[0].x * TILE_SIZE, ray.pts[0].y * TILE_SIZE - 4);
+          for (let pi = 1; pi < ray.pts.length; pi++) {
+            ctx.lineTo(ray.pts[pi].x * TILE_SIZE, ray.pts[pi].y * TILE_SIZE - 4);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+
+          // 3. Landing Point Highlight Reticle
+          const lx = ray.endX * TILE_SIZE;
+          const ly = ray.endY * TILE_SIZE - 4;
+          const reticleRad = (ray.hitKind === "enemy" ? 18 : 14) + pulse * 3;
+          ctx.fillStyle = `rgba(${hitRgb}, ${(0.22 + pulse * 0.14).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(lx, ly, reticleRad, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(${hitRgb}, 0.98)`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(lx, ly, reticleRad, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Crosshair ticks
+          const tickIn = reticleRad - 5;
+          const tickOut = reticleRad + 5;
+          ctx.beginPath();
+          ctx.moveTo(lx - tickOut, ly); ctx.lineTo(lx - tickIn, ly);
+          ctx.moveTo(lx + tickIn, ly); ctx.lineTo(lx + tickOut, ly);
+          ctx.moveTo(lx, ly - tickOut); ctx.lineTo(lx, ly - tickIn);
+          ctx.moveTo(lx, ly + tickIn); ctx.lineTo(lx, ly + tickOut);
+          ctx.stroke();
+
+          if (ray.hitKind !== "max") {
+            const tag = ray.hitKind === "enemy" ? "LOCKED!" : ray.hitKind === "rune" ? "RUNE" : "BLOCKED";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 9px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(tag, lx, ly - reticleRad - 7);
+          }
+        }
+      } else {
+        const guideLen = maxDistTiles * TILE_SIZE;
+        const gx0 = p.x * TILE_SIZE;
+        const gy0 = p.y * TILE_SIZE - 4;
+        ctx.strokeStyle = `rgba(${buffColorRgb}, ${s.hookWarsBuff ? "0.36" : "0.22"})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 8]);
+        for (const ga of guideAngles) {
+          ctx.beginPath();
+          ctx.moveTo(gx0, gy0);
+          ctx.lineTo(gx0 + Math.cos(ga) * guideLen, gy0 + Math.sin(ga) * guideLen);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

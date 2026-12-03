@@ -17,7 +17,7 @@ import {
   renderTitleSanctum,
   useShortcut,
 } from "../ui/dialogs.js";
-import { clearPvpEndCountdown, pvpNet, returnToPvpLobbyFromMatch } from "../pvp/pvp.js";
+import { clearPvpEndCountdown, launchLocalHook, pvpNet, returnToPvpLobbyFromMatch } from "../pvp/pvp.js";
 import { render } from "../render/renderer.js";
 import {
   archiveAbandonedRun,
@@ -27,6 +27,7 @@ import {
   getActiveSpells,
   getEnteredHeroName,
   getSelectedDifficulty,
+  hookTouchAim,
   isMobileLayout,
   isTouchOnlyDevice,
   keys,
@@ -337,11 +338,84 @@ function setupControls() {
   }
 
   document.getElementById("touch-btn-dash").addEventListener("pointerdown", (e) => { e.preventDefault(); performDash(); });
+  let hookPointerId = null;
+  let hookCenterX = 0;
+  let hookCenterY = 0;
+  const resetHookTouchAim = (btn) => {
+    hookPointerId = null;
+    hookTouchAim.active = false;
+    hookTouchAim.x = 0;
+    hookTouchAim.y = 0;
+    hookTouchAim.dragged = false;
+    btn?.classList.remove("hook-aiming");
+    const img = btn?.querySelector("img");
+    if (img) img.style.transform = "";
+  };
   for (const tBtn of document.querySelectorAll(".touch-skill-btn")) {
     tBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       const spId = tBtn.dataset.spellId;
-      if (spId) castSpell(spId);
+      if (!spId) return;
+      if (spId === "hook_wars_hook") {
+        const s = runtime.state;
+        const p = s?.player;
+        if (!s?.isHookWars || !p || p.hp <= 0 || s.pvpRoundEnded || s.runEnded) return;
+        if (s.hookWarsInFlight || (s.hookWarsCd || 0) > 0) return;
+        hookPointerId = e.pointerId;
+        try { tBtn.setPointerCapture(e.pointerId); } catch {}
+        const rect = tBtn.getBoundingClientRect();
+        hookCenterX = rect.left + rect.width / 2;
+        hookCenterY = rect.top + rect.height / 2;
+        const opp = s.pvpOpponent;
+        const initAngle = opp && opp.hp > 0 ? Math.atan2(opp.y - p.y, opp.x - p.x) : (p.aimAngle || 0);
+        hookTouchAim.active = true;
+        hookTouchAim.angle = initAngle;
+        hookTouchAim.x = 0;
+        hookTouchAim.y = 0;
+        hookTouchAim.dragged = false;
+        p.aimAngle = initAngle;
+        p.facingLeft = Math.cos(initAngle) < 0;
+        tBtn.classList.add("hook-aiming");
+        return;
+      }
+      castSpell(spId);
+    });
+    tBtn.addEventListener("pointermove", (e) => {
+      if (tBtn.dataset.spellId !== "hook_wars_hook" || e.pointerId !== hookPointerId || !hookTouchAim.active) return;
+      const scale = getTouchCtrlScale();
+      const dx = (e.clientX - hookCenterX) / scale;
+      const dy = (e.clientY - hookCenterY) / scale;
+      const dist = Math.hypot(dx, dy);
+      const maxPull = 26;
+      const kx = dist > maxPull ? (dx / dist) * maxPull : dx;
+      const ky = dist > maxPull ? (dy / dist) * maxPull : dy;
+      const img = tBtn.querySelector("img");
+      if (img) img.style.transform = `translate(${kx}px, ${ky}px)`;
+      if (dist >= 8) {
+        hookTouchAim.dragged = true;
+        hookTouchAim.x = dx / dist;
+        hookTouchAim.y = dy / dist;
+        hookTouchAim.angle = Math.atan2(dy, dx);
+        const p = runtime.state?.player;
+        if (p) {
+          p.aimAngle = hookTouchAim.angle;
+          p.facingLeft = Math.cos(hookTouchAim.angle) < 0;
+        }
+      }
+    });
+    tBtn.addEventListener("pointerup", (e) => {
+      if (tBtn.dataset.spellId !== "hook_wars_hook" || e.pointerId !== hookPointerId) return;
+      const fireAngle = hookTouchAim.angle;
+      const wasActive = hookTouchAim.active;
+      resetHookTouchAim(tBtn);
+      if (wasActive) {
+        launchLocalHook(fireAngle);
+      }
+    });
+    tBtn.addEventListener("pointercancel", (e) => {
+      if (tBtn.dataset.spellId === "hook_wars_hook" && e.pointerId === hookPointerId) {
+        resetHookTouchAim(tBtn);
+      }
     });
   }
 
@@ -353,6 +427,7 @@ function setupControls() {
     touchAim.active = false;
     touchAim.x = 0;
     touchAim.y = 0;
+    resetHookTouchAim(document.getElementById("touch-skill-1"));
     if (runtime.state?.isPvp) {
       const choice = await openConfirmDialog({
         eyebrow: "PvP Arena Menu",
@@ -916,6 +991,13 @@ function setupControls() {
     touchAim.active = false;
     touchAim.x = 0;
     touchAim.y = 0;
+    hookTouchAim.active = false;
+    hookTouchAim.x = 0;
+    hookTouchAim.y = 0;
+    hookTouchAim.dragged = false;
+    document.getElementById("touch-skill-1")?.classList.remove("hook-aiming");
+    const hookImg = document.querySelector("#touch-skill-1 img");
+    if (hookImg) hookImg.style.transform = "";
     bgm.pauseForBackground();
     if (sfx.ctx && sfx.ctx.state === "running") sfx.ctx.suspend().catch(() => {});
   };

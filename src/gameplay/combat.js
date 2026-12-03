@@ -16,6 +16,7 @@ import {
   getRarityInfo,
   getWeaponCategory,
   hasRelic,
+  hookTouchAim,
   isMobileLayout,
   isTouchOnlyDevice,
   mouse,
@@ -65,6 +66,9 @@ export function recordBestiary(enemy, killed = false) {
 
 export function getAimAngle() {
   const p = runtime.state.player;
+  if (hookTouchAim.active) {
+    return hookTouchAim.angle;
+  }
   if (touchAim.active) {
     return touchAim.angle;
   }
