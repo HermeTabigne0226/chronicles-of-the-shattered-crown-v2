@@ -17,7 +17,7 @@ import {
   renderTitleSanctum,
   useShortcut,
 } from "../ui/dialogs.js";
-import { clearPvpEndCountdown, launchLocalHook, pvpNet, returnToPvpLobbyFromMatch } from "../pvp/pvp.js";
+import { buyHookWarsUpgrade, clearPvpEndCountdown, launchLocalHook, pvpNet, returnToPvpLobbyFromMatch, sendHookWarsEmote } from "../pvp/pvp.js";
 import { render } from "../render/renderer.js";
 import {
   archiveAbandonedRun,
@@ -574,6 +574,49 @@ function setupControls() {
     runtime.meta.settings.hudLayout = HUD_LAYOUT_CYCLE[(idx + 1) % HUD_LAYOUT_CYCLE.length];
     saveMeta();
     syncSettingsUI();
+  });
+
+  const RES_SCALE_CYCLE = ["performance", "balanced", "native"];
+  document.getElementById("setting-res-scale-btn")?.addEventListener("click", () => {
+    const idx = RES_SCALE_CYCLE.indexOf(runtime.meta.settings.resScale || "balanced");
+    runtime.meta.settings.resScale = RES_SCALE_CYCLE[(idx + 1) % RES_SCALE_CYCLE.length];
+    saveMeta();
+    syncSettingsUI();
+  });
+
+  document.getElementById("setting-touch-opacity")?.addEventListener("input", (ev) => {
+    runtime.meta.settings.touchOpacity = Math.max(45, Math.min(100, Number(ev.target.value) || 92));
+    saveMeta();
+    syncSettingsUI();
+  });
+
+  const TOUCH_SPACING_CYCLE = ["default", "compact", "wide"];
+  document.getElementById("setting-touch-spacing-btn")?.addEventListener("click", () => {
+    const idx = TOUCH_SPACING_CYCLE.indexOf(runtime.meta.settings.touchSpacing || "default");
+    runtime.meta.settings.touchSpacing = TOUCH_SPACING_CYCLE[(idx + 1) % TOUCH_SPACING_CYCLE.length];
+    saveMeta();
+    syncSettingsUI();
+  });
+
+  document.querySelectorAll("[data-hw-upg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      buyHookWarsUpgrade(btn.dataset.hwUpg);
+    });
+  });
+
+  const emoteToggle = document.getElementById("hw-emote-toggle");
+  const emotePop = document.getElementById("hw-emote-pop");
+  emoteToggle?.addEventListener("click", () => {
+    if (!emotePop) return;
+    emotePop.hidden = !emotePop.hidden;
+    emoteToggle.setAttribute("aria-expanded", String(!emotePop.hidden));
+  });
+  document.querySelectorAll("[data-hw-emote]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sendHookWarsEmote(btn.dataset.hwEmote);
+      if (emotePop) emotePop.hidden = true;
+      emoteToggle?.setAttribute("aria-expanded", "false");
+    });
   });
 
   // Periodic lightweight HTTP RTT ping check (replaced automatically by WebSocket RTT in Multiplayer)

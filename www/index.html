@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Shattered Crown" />
   <meta name="theme-color" content="#0c0e14" />
-  <script type="module" crossorigin src="./assets/index-BiX5J-2V.js"></script>
+  <script type="module" crossorigin src="./assets/index-DA3cX1Fn.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/phaser-DIUF0PZB.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-D0xKSAYt.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-D_dR1LgM.css">
 </head>
 <body>
   <!-- Studio Intro Animation -->
@@ -246,7 +246,7 @@
 
       <div class="menu-meta-pills">
         <span id="menu-records-strip" class="menu-records-strip">Floor 1 · 0 Shards</span>
-        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.5</span>
+        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.6</span>
       </div>
 
       <p class="story-lead menu-exit-status" aria-live="polite"></p>
@@ -520,16 +520,18 @@
           <!-- Dedicated Hook Wars Arena HUD -->
           <div id="hookwars-hud" class="hookwars-hud" hidden>
             <div class="hw-side p1" id="hw-p1-side">
-              <div class="hw-head">
-                <strong id="hw-p1-name">Player 1</strong>
-                <span id="hw-p1-tag" class="hw-tag">YOU</span>
-                <span id="hw-p1-streak" class="hw-streak" hidden></span>
-              </div>
-              <div class="hw-hp-track">
-                <span class="hw-hp-midline" aria-hidden="true"></span>
-                <div id="hw-p1-hp-fill" class="hw-hp-fill" style="width:100%"></div>
-                <span id="hw-p1-hp-text" class="hw-hp-text">1000 / 1000</span>
-                <span id="hw-p1-hit-state" class="hw-hit-state">2 HITS</span>
+              <div class="hw-card">
+                <div class="hw-head">
+                  <strong id="hw-p1-name">Player 1</strong>
+                  <span id="hw-p1-tag" class="hw-tag">YOU</span>
+                  <span id="hw-p1-streak" class="hw-streak" hidden></span>
+                </div>
+                <div class="hw-hp-track">
+                  <span class="hw-hp-midline" aria-hidden="true"></span>
+                  <div id="hw-p1-hp-fill" class="hw-hp-fill" style="width:100%"></div>
+                  <span id="hw-p1-hp-text" class="hw-hp-text">1000 / 1000</span>
+                  <span id="hw-p1-hit-state" class="hw-hit-state">2 HITS</span>
+                </div>
               </div>
               <div class="hw-subrow" id="hw-p1-subrow">
                 <span id="hw-p1-hook-cd" class="hw-pill ready">HOOK READY</span>
@@ -543,13 +545,15 @@
             </div>
 
             <div class="hw-center">
-              <div id="hw-arena-name" class="hw-arena-name">EMERALD RIVER GORGE</div>
-              <div class="hw-score-row">
-                <span id="hw-score-0" class="hw-score p1">0</span>
-                <span class="hw-score-sep" aria-hidden="true">⚔</span>
-                <span id="hw-score-1" class="hw-score p2">0</span>
+              <div class="hw-center-card">
+                <div id="hw-arena-name" class="hw-arena-name">EMERALD RIVER GORGE</div>
+                <div class="hw-score-row">
+                  <span id="hw-score-0" class="hw-score p1">0</span>
+                  <span class="hw-score-sep" aria-hidden="true">⚔</span>
+                  <span id="hw-score-1" class="hw-score p2">0</span>
+                </div>
+                <div id="hw-timer" class="hw-timer">02:00</div>
               </div>
-              <div id="hw-timer" class="hw-timer">02:00</div>
               <div id="hw-river-rune" class="hw-river-rune">
                 <img id="hw-river-rune-img" src="" alt="" hidden />
                 <span id="hw-river-rune-text">RUNE IN 10s</span>
@@ -557,16 +561,18 @@
             </div>
 
             <div class="hw-side p2" id="hw-p2-side">
-              <div class="hw-head">
-                <strong id="hw-p2-name">Player 2</strong>
-                <span id="hw-p2-tag" class="hw-tag">RIVAL</span>
-                <span id="hw-p2-streak" class="hw-streak" hidden></span>
-              </div>
-              <div class="hw-hp-track">
-                <span class="hw-hp-midline" aria-hidden="true"></span>
-                <div id="hw-p2-hp-fill" class="hw-hp-fill" style="width:100%"></div>
-                <span id="hw-p2-hp-text" class="hw-hp-text">1000 / 1000</span>
-                <span id="hw-p2-hit-state" class="hw-hit-state">2 HITS</span>
+              <div class="hw-card">
+                <div class="hw-head">
+                  <strong id="hw-p2-name">Player 2</strong>
+                  <span id="hw-p2-tag" class="hw-tag">RIVAL</span>
+                  <span id="hw-p2-streak" class="hw-streak" hidden></span>
+                </div>
+                <div class="hw-hp-track">
+                  <span class="hw-hp-midline" aria-hidden="true"></span>
+                  <div id="hw-p2-hp-fill" class="hw-hp-fill" style="width:100%"></div>
+                  <span id="hw-p2-hp-text" class="hw-hp-text">1000 / 1000</span>
+                  <span id="hw-p2-hit-state" class="hw-hit-state">2 HITS</span>
+                </div>
               </div>
               <div class="hw-subrow" id="hw-p2-subrow">
                 <span id="hw-p2-hook-cd" class="hw-pill ready">READY</span>
@@ -585,6 +591,33 @@
             <span id="hw-hit-badge" class="hw-hit-badge"></span>
             <strong id="hw-hit-title" class="hw-hit-title"></strong>
             <span id="hw-hit-detail" class="hw-hit-detail"></span>
+          </div>
+          <div id="hw-killfeed" class="hw-killfeed" hidden aria-live="polite"></div>
+          <div id="hw-emote-pop" class="hw-emote-pop" hidden role="group" aria-label="Quick Hook Wars Emotes">
+            <button type="button" class="hw-emote-btn" data-hw-emote="🎯 Nice Hook!">🎯 Nice Hook!</button>
+            <button type="button" class="hw-emote-btn" data-hw-emote="💨 Dodged!">💨 Dodged!</button>
+            <button type="button" class="hw-emote-btn" data-hw-emote="💀 1-Shot!">💀 1-Shot!</button>
+            <button type="button" class="hw-emote-btn" data-hw-emote="🤝 GG">🤝 GG</button>
+          </div>
+          <div id="hw-upgrade-strip" class="hw-upgrade-strip" hidden aria-label="Hook Wars Upgrades">
+            <span id="hw-gold-pill" class="hw-gold-pill">🪙 <strong id="hw-gold-val">0</strong>g</span>
+            <button type="button" class="hw-upg-btn" data-hw-upg="spd" title="Upgrade Hook Speed">
+              <span class="hw-upg-name">SPD 0</span>
+              <span class="hw-upg-cost">100g</span>
+            </button>
+            <button type="button" class="hw-upg-btn" data-hw-upg="rng" title="Upgrade Hook Range">
+              <span class="hw-upg-name">RNG 0</span>
+              <span class="hw-upg-cost">100g</span>
+            </button>
+            <button type="button" class="hw-upg-btn" data-hw-upg="dmg" title="Upgrade Hook Damage">
+              <span class="hw-upg-name">DMG 0</span>
+              <span class="hw-upg-cost">100g</span>
+            </button>
+            <button type="button" class="hw-upg-btn" data-hw-upg="dash" title="Reduce Dash Cooldown">
+              <span class="hw-upg-name">DASH 0</span>
+              <span class="hw-upg-cost">100g</span>
+            </button>
+            <button type="button" id="hw-emote-toggle" class="hw-upg-btn hw-emote-toggle" title="Quick Emotes" aria-expanded="false">💬</button>
           </div>
           <!-- Skill Tester Sandbox Bar -->
           <div id="pvp-sandbox-bar" class="pvp-sandbox-bar" hidden>
@@ -1431,6 +1464,16 @@
         </div>
         <div class="setting-row">
           <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🎞️</span>
+            <div>
+              <strong>Resolution Scale</strong>
+              <div class="hint-text">Performance (0.78x) / Balanced (0.9x) / Native (1.0x)</div>
+            </div>
+          </div>
+          <button type="button" id="setting-res-scale-btn" class="btn btn-secondary">Balanced</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-meta">
             <span class="setting-icon" aria-hidden="true">🎮</span>
             <div>
               <strong>Touch Button Size</strong>
@@ -1438,6 +1481,26 @@
             </div>
           </div>
           <button type="button" id="setting-btn-size-btn" class="btn btn-secondary">Small</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">👁️</span>
+            <div>
+              <strong>Touch Opacity</strong>
+              <div class="hint-text">Adjust mobile button transparency (<span id="setting-touch-opacity-val">92%</span>)</div>
+            </div>
+          </div>
+          <input type="range" id="setting-touch-opacity" min="45" max="100" step="5" value="92" aria-label="Touch Opacity" />
+        </div>
+        <div class="setting-row">
+          <div class="setting-meta">
+            <span class="setting-icon" aria-hidden="true">🤏</span>
+            <div>
+              <strong>Thumb Spacing</strong>
+              <div class="hint-text">Hook &amp; Dash spacing: Default / Compact / Wide</div>
+            </div>
+          </div>
+          <button type="button" id="setting-touch-spacing-btn" class="btn btn-secondary">Default</button>
         </div>
         <div class="setting-row">
           <div class="setting-meta">
@@ -1622,80 +1685,111 @@
         </div>
       </div>
 
-      <!-- Navigation Bar: Play Mode + Fighter Name + Multiplayer Sub-View Switcher -->
-      <div id="pvp-connection-shell" class="pvp-connection-shell">
-        <div class="pvp-nav-bar">
-          <div class="pvp-seg-group pvp-mode-tabs" role="tablist" aria-label="Arena Play Mode">
-            <button type="button" id="btn-pvp-view-solo" class="pvp-mode-tab pvp-solo-tab" role="tab" aria-selected="false">
-              🤖 Solo vs AI
-            </button>
-            <button type="button" id="btn-pvp-mode-network" class="pvp-mode-tab active" role="tab" aria-selected="true">
-              🌐 Online
-            </button>
-            <button type="button" id="btn-pvp-mode-lan" class="pvp-mode-tab" role="tab" aria-selected="false">
-              📡 LAN (Wi-Fi)
-            </button>
-          </div>
-
-          <div class="pvp-header-name">
-            <label for="pvp-hero-name">Fighter Name</label>
-            <input id="pvp-hero-name" class="pvp-hero-name-input" type="text" maxlength="18" required placeholder="Enter your name..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />
-          </div>
-
-          <div id="pvp-mp-view-tabs" class="pvp-seg-group pvp-view-tabs" role="tablist" aria-label="Multiplayer Action">
-            <button type="button" id="btn-pvp-view-join" class="pvp-view-tab active" role="tab" aria-selected="true">
-              ⚔️ Join Match
-            </button>
-            <button type="button" id="btn-pvp-view-create" class="pvp-view-tab" role="tab" aria-selected="false">
-              ➕ Create Lobby
-            </button>
-          </div>
-        </div>
-
-        <div id="pvp-network-bar" class="pvp-server-bar" hidden>
-          <span class="hint-text" style="flex:1">Disconnected from Online server.</span>
-          <button type="button" id="btn-pvp-connect" class="btn btn-primary btn-sm">🔄 Reconnect</button>
-        </div>
-
-        <!-- LAN Quick Setup Strip -->
-        <div id="pvp-lan-panel" class="pvp-lan-panel" hidden>
-          <div class="pvp-lan-strip">
-            <div class="pvp-lan-role-group">
-              <span class="pvp-lan-label">LAN Setup:</span>
-              <div class="pvp-seg-group pvp-seg-compact" role="tablist" aria-label="LAN Role">
-                <button type="button" id="btn-pvp-lan-role-join" class="pvp-lan-role-tab active" role="tab" aria-selected="true">🔍 Join Friend's IP</button>
-                <button type="button" id="btn-pvp-lan-role-host" class="pvp-lan-role-tab" role="tab" aria-selected="false">📶 Host on This Device</button>
-              </div>
+      <!-- 2-Column Split Workspace: Left Control Sidebar + Right Lobbies / Setup -->
+      <div class="pvp-workspace">
+        <aside id="pvp-connection-shell" class="pvp-connection-shell pvp-sidebar">
+          <div class="pvp-side-card">
+            <div class="pvp-side-field">
+              <label for="pvp-hero-name">Fighter Name</label>
+              <input id="pvp-hero-name" class="pvp-hero-name-input" type="text" maxlength="18" required placeholder="Enter your name..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" />
             </div>
 
-            <div id="pvp-lan-join-controls" class="pvp-lan-controls">
-              <label for="pvp-lan-url" class="sr-only">Host IP</label>
-              <input id="pvp-lan-url" type="text" placeholder="Host IP (e.g. 192.168.1.5)" autocomplete="off" autocorrect="off" spellcheck="false" />
-              <button type="button" id="btn-pvp-lan-localhost" class="btn btn-secondary btn-sm" title="Connect to this device">📱 This Device</button>
-              <button type="button" id="btn-pvp-lan-scan" class="btn btn-secondary btn-sm" title="Scan Wi-Fi for nearby hosts">📡 Scan Wi-Fi</button>
-              <button type="button" id="btn-pvp-lan-connect" class="btn btn-primary btn-sm">🔌 Connect</button>
+            <div class="pvp-seg-group pvp-mode-tabs" role="tablist" aria-label="Arena Play Mode">
+              <button type="button" id="btn-pvp-view-solo" class="pvp-mode-tab pvp-solo-tab" role="tab" aria-selected="false">
+                🤖 Solo vs AI
+              </button>
+              <button type="button" id="btn-pvp-mode-network" class="pvp-mode-tab active" role="tab" aria-selected="true">
+                🌐 Online
+              </button>
+              <button type="button" id="btn-pvp-mode-lan" class="pvp-mode-tab" role="tab" aria-selected="false">
+                📡 LAN (Wi-Fi)
+              </button>
             </div>
 
-            <div id="pvp-lan-host-controls" class="pvp-lan-controls" hidden>
-              <div class="pvp-lan-host-info">
-                <strong id="pvp-lan-host-title">LAN Server (Same Wi-Fi)</strong>
-                <span id="pvp-lan-host-desc">Share your IP with your friend to join without Internet.</span>
+            <div id="pvp-network-bar" class="pvp-server-bar" hidden>
+              <span class="hint-text" style="flex:1">Disconnected from Online server.</span>
+              <button type="button" id="btn-pvp-connect" class="btn btn-primary btn-sm">🔄 Reconnect</button>
+            </div>
+
+            <!-- LAN Quick Setup Strip -->
+            <div id="pvp-lan-panel" class="pvp-lan-panel" hidden>
+              <div class="pvp-lan-strip">
+                <div class="pvp-lan-role-group">
+                  <span class="pvp-lan-label">LAN Role</span>
+                  <div class="pvp-seg-group pvp-seg-compact" role="tablist" aria-label="LAN Role">
+                    <button type="button" id="btn-pvp-lan-role-join" class="pvp-lan-role-tab active" role="tab" aria-selected="true">🔍 Join IP</button>
+                    <button type="button" id="btn-pvp-lan-role-host" class="pvp-lan-role-tab" role="tab" aria-selected="false">📶 Host Device</button>
+                  </div>
+                </div>
+
+                <div id="pvp-lan-join-controls" class="pvp-lan-controls">
+                  <label for="pvp-lan-url" class="sr-only">Host IP</label>
+                  <input id="pvp-lan-url" type="text" placeholder="Host IP (e.g. 192.168.1.5)" autocomplete="off" autocorrect="off" spellcheck="false" />
+                  <div class="pvp-lan-btn-row">
+                    <button type="button" id="btn-pvp-lan-localhost" class="btn btn-secondary btn-sm" title="Connect to this device">📱 This Device</button>
+                    <button type="button" id="btn-pvp-lan-scan" class="btn btn-secondary btn-sm" title="Scan Wi-Fi for nearby hosts">📡 Scan Wi-Fi</button>
+                    <button type="button" id="btn-pvp-lan-connect" class="btn btn-primary btn-sm">🔌 Connect</button>
+                  </div>
+                </div>
+
+                <div id="pvp-lan-host-controls" class="pvp-lan-controls" hidden>
+                  <div class="pvp-lan-host-info">
+                    <strong id="pvp-lan-host-title">LAN Server (Same Wi-Fi)</strong>
+                    <span id="pvp-lan-host-desc">Share your IP with your friend to join without Internet.</span>
+                  </div>
+                  <div class="pvp-lan-host-actions">
+                    <button type="button" id="btn-pvp-host-lan" class="btn btn-primary btn-sm" hidden>📡 Host LAN on Phone</button>
+                    <button type="button" id="btn-pvp-copy-ip" class="btn btn-secondary btn-sm" hidden>📋 Copy IP</button>
+                  </div>
+                </div>
               </div>
-              <div class="pvp-lan-host-actions">
-                <button type="button" id="btn-pvp-host-lan" class="btn btn-primary btn-sm" hidden>📡 Host LAN on Phone</button>
-                <button type="button" id="btn-pvp-copy-ip" class="btn btn-secondary btn-sm" hidden>📋 Copy IP</button>
-              </div>
+              <div id="pvp-lan-scan-results" class="pvp-scan-row" hidden></div>
+            </div>
+
+            <div id="pvp-status-msg" class="pvp-status-msg">Connecting to PvP server...</div>
+          </div>
+
+          <div id="pvp-side-actions" class="pvp-side-card pvp-side-actions">
+            <button type="button" id="btn-pvp-quick-match" class="btn btn-quick-match pvp-side-btn" hidden>
+              <span aria-hidden="true">⚡</span>
+              <span id="pvp-quick-match-label">Quick Match</span>
+            </button>
+            <div id="pvp-side-solo-row" class="pvp-side-solo-row" hidden>
+              <label id="pvp-footer-bot-diff-wrap" class="pvp-footer-bot-diff" hidden>
+                <span>AI</span>
+                <select id="pvp-footer-bot-difficulty" class="pvp-solo-select" aria-label="AI Bot Difficulty">
+                  <option value="easy">Easy</option>
+                  <option value="normal">Normal</option>
+                  <option value="hard" selected>Hard</option>
+                  <option value="nightmare">Nightmare</option>
+                </select>
+              </label>
+              <button type="button" id="btn-pvp-start-hook-bot" class="btn btn-secondary btn-sm pvp-side-bot-btn" hidden>
+                <span aria-hidden="true">🤖</span>
+                <span>Solo vs Bot</span>
+              </button>
+              <button type="button" id="btn-pvp-start-coop-bot" class="btn btn-secondary btn-sm pvp-side-bot-btn" hidden>
+                <span aria-hidden="true">🤖</span>
+                <span>Solo + AI Ally</span>
+              </button>
             </div>
           </div>
-          <div id="pvp-lan-scan-results" class="pvp-scan-row" hidden></div>
-        </div>
 
-        <div id="pvp-status-msg" class="pvp-status-msg">Connecting to PvP server...</div>
-      </div>
+          <div id="hw-career-bar" class="hw-career-bar" hidden aria-label="Hook Wars Career Stats"></div>
+          <div id="hw-history-panel" class="hw-history-panel" hidden aria-label="Hook Wars Match History"></div>
+        </aside>
 
-      <!-- Main Scrollable Body -->
-      <div class="pvp-window-body">
-        <div id="pvp-browser-view" class="pvp-browser-view">
+        <!-- Main Scrollable Body -->
+        <div class="pvp-window-body">
+          <div id="pvp-browser-view" class="pvp-browser-view">
+            <div id="pvp-mp-view-tabs" class="pvp-seg-group pvp-view-tabs pvp-main-tabs" role="tablist" aria-label="Multiplayer Action">
+              <button type="button" id="btn-pvp-view-join" class="pvp-view-tab active" role="tab" aria-selected="true">
+                ⚔️ Open Lobbies
+              </button>
+              <button type="button" id="btn-pvp-view-create" class="pvp-view-tab" role="tab" aria-selected="false">
+                ➕ Create Lobby
+              </button>
+            </div>
           <!-- VIEW 1: JOIN MATCH -->
           <section id="pvp-view-join" class="pvp-tab-view" aria-label="Open Lobbies">
             <div class="pvp-view-head">
@@ -1753,15 +1847,17 @@
                       <option value="3">3 Minutes</option>
                       <option value="4">4 Minutes</option>
                       <option value="5">5 Minutes</option>
+                      <option value="kills5">First to 5 Kills</option>
+                      <option value="kills10">First to 10 Kills</option>
                     </select>
                   </div>
                   <div id="pvp-hook-map-field" class="pvp-field" hidden>
                     <label for="pvp-hook-map">Hook Wars Arena</label>
                     <select id="pvp-hook-map" class="pvp-solo-select">
-                      <option value="river" selected>Emerald River Gorge (Classic)</option>
+                      <option value="random" selected>Random Arena</option>
+                      <option value="river">Emerald River Gorge (Classic)</option>
                       <option value="lava">Molten Foundry Chasm (Heavy Cover)</option>
                       <option value="void">Abyssal Void Rift (Ricochet Bumpers)</option>
-                      <option value="random">Random Arena</option>
                     </select>
                   </div>
                   <div class="pvp-field">
@@ -1920,6 +2016,8 @@
                     <option value="3">3 Minutes</option>
                     <option value="4">4 Minutes</option>
                     <option value="5">5 Minutes</option>
+                    <option value="kills5">First to 5 Kills</option>
+                    <option value="kills10">First to 10 Kills</option>
                   </select>
                 </div>
                 <div id="pvp-host-hook-map-wrap" class="pvp-host-coop-boss-inline" hidden>
@@ -1938,28 +2036,12 @@
           </div>
         </div>
       </div>
+      </div>
 
-      <!-- Sticky Footer CTA (Always Visible, Never Clipped) -->
-      <div id="pvp-window-footer" class="pvp-window-footer">
+      <!-- Sticky Footer CTA (Shown for Create Lobby & Solo Setup) -->
+      <div id="pvp-window-footer" class="pvp-window-footer" hidden>
         <div id="pvp-footer-hint" class="pvp-footer-hint">Select a room above to join, or host your own match.</div>
         <div class="pvp-footer-actions">
-          <label id="pvp-footer-bot-diff-wrap" class="pvp-footer-bot-diff" hidden>
-            <span>AI</span>
-            <select id="pvp-footer-bot-difficulty" class="pvp-solo-select" aria-label="AI Bot Difficulty">
-              <option value="easy">Easy</option>
-              <option value="normal">Normal</option>
-              <option value="hard" selected>Hard</option>
-              <option value="nightmare">Nightmare</option>
-            </select>
-          </label>
-          <button type="button" id="btn-pvp-start-hook-bot" class="btn btn-secondary" hidden>
-            <span aria-hidden="true">🤖</span>
-            <span>Solo vs Hook Bot</span>
-          </button>
-          <button type="button" id="btn-pvp-start-coop-bot" class="btn btn-secondary" hidden>
-            <span aria-hidden="true">🤖</span>
-            <span>Solo + AI Ally</span>
-          </button>
           <button type="button" id="btn-pvp-start-sandbox" class="btn btn-secondary" hidden>
             <span aria-hidden="true">🧪</span>
             <span>Skill Sandbox</span>
@@ -2221,7 +2303,7 @@
         <div class="setting-row">
           <div>
             <strong>Installed Version</strong>
-            <span id="update-current-ver">v.1.5.0.5</span>
+            <span id="update-current-ver">v.1.5.0.6</span>
           </div>
           <span id="update-latest-badge" class="menu-version-badge" style="position:static">Checking...</span>
         </div>

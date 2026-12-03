@@ -1641,14 +1641,14 @@ body[data-btn-size="big"] {
     border-radius: 50%;
     background: url("../assets/joystick_base.png") center / contain no-repeat;
     image-rendering: pixelated;
-    opacity: 0.78;
+    opacity: calc(0.78 * var(--touch-ctrl-opacity, 1));
     transform-origin: center center;
     transform: scale(var(--mobile-ctrl-total, 1));
     transition: opacity 0.15s ease, transform 0.12s ease;
     pointer-events: none;
   }
   .touch-joystick.active {
-    opacity: 1;
+    opacity: var(--touch-ctrl-opacity, 1);
     transform: scale(calc(var(--mobile-ctrl-total, 1) * 1.05));
   }
   .touch-stick-knob {
@@ -1675,6 +1675,7 @@ body[data-btn-size="big"] {
     height: 290px;
     transform-origin: bottom right;
     transform: scale(var(--mobile-ctrl-total, 1));
+    opacity: var(--touch-ctrl-opacity, 1);
     pointer-events: none;
   }
   .touch-action-btn,
@@ -2054,6 +2055,38 @@ body.hookwars-active:not(.browser-hud) #touch-btn-dash {
   bottom: 26px;
   width: 62px;
   height: 62px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="compact"] #touch-skill-1 {
+  right: 14px;
+  bottom: 14px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="compact"] #touch-btn-dash {
+  right: 112px;
+  bottom: 20px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="compact"] .touch-hook-cancel {
+  right: 108px;
+  bottom: 102px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="compact"] .hook-rune-badge {
+  right: 20px;
+  bottom: 114px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="wide"] #touch-skill-1 {
+  right: 26px;
+  bottom: 24px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="wide"] #touch-btn-dash {
+  right: 148px;
+  bottom: 34px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="wide"] .touch-hook-cancel {
+  right: 138px;
+  bottom: 126px;
+}
+body.hookwars-active:not(.browser-hud)[data-touch-spacing="wide"] .hook-rune-badge {
+  right: 32px;
+  bottom: 132px;
 }
 .touch-hook-cancel {
   position: absolute;

@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0.5";
+export const GAME_VERSION = "v.1.5.0.6";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,17 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.6",
+    title: "Cloudflare APAC Relay, Quick Match, Lobby Redesign & Hook Wars Next-Tier",
+    notes: [
+      "Low-Latency Cloudflare APAC Online Relay: Migrated the default Online WebSocket relay to a Singapore-pinned Cloudflare Workers + Durable Objects hub (wss://shattered-crown-pvp.shatteredcrown-rpg.workers.dev/ws) with ~28Hz ping-aware velocity extrapolation and hook cast lag compensation.",
+      "1-Tap Quick Match & 2-Column Lobby Redesign: Added ⚡ Quick Match automatic pairing for Online & LAN lobbies and rebuilt the PvP/Co-op/Hook Wars modal into a clean 2-column split dashboard.",
+      "Hook Wars Upgrade Shop, Overtime & Events: Added Mid-Match Gold & SPD/RNG/DMG/DASH upgrades, AI Bot upgrade scaling (Hard/Nightmare), Sudden Death 1-Shot Overtime, First to 5/10 Kills mode, Mid-Air Hook Clash parries, Double Rune Surge & Frenzy arena events, and Quick Emotes.",
+      "PvP-Only Hook Wars Career & Match History: Track Career Accuracy %, Hooks Landed, Clashes, Best Win Streak, W-L record, and last 10 Online/LAN matches (Solo AI excluded) plus slimmed Hook Wars HUD and offscreen enemy/rune edge pointers.",
+      "Mobile FPS, Touch Controls & Build Trim: Added Resolution Scale, Touch Opacity slider, Thumb Spacing presets, offscreen river arena caching, and pruned 21.4 MB of unused raw asset files from sync builds.",
+    ],
+  },
   {
     version: "v.1.5.0.5",
     title: "Hook Wars HUD Redesign, 1-Shot Callouts, Freeze Fix & AI Difficulty",

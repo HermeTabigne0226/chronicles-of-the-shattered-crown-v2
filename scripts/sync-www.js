@@ -13,6 +13,14 @@ const ITEMS_TO_COPY = [
   "assets/knob_sword.svg",
   "assets/knob_wand.svg",
   "assets/knob_arrow.svg",
+  "assets/bow_icon.svg",
+  "assets/wand_icon.svg",
+  "assets/crossbow_icon.svg",
+  "assets/spellbook_icon.svg",
+  "assets/door_double_closed.png",
+  "assets/door_double_open.png",
+  "assets/door_boss_locked.png",
+  "assets/generated/tiny-rpg",
   "assets/dash_icon.png",
   "assets/reaver-hook-sprites",
   "assets/generated/hook_runes",
@@ -39,6 +47,16 @@ const ITEMS_TO_COPY = [
   "assets/generated/skill_pyro_beam.png",
   "assets/generated/skill_inferno_pillar.png",
   "assets/generated/skill_glacial_blizzard.png",
+  "assets/generated/skill_divine_cataclysm.jpg",
+  "assets/generated/skill_frost_lance.jpg",
+  "assets/generated/skill_holy_smite.jpg",
+  "assets/generated/skill_sanctum_nova.jpg",
+  "assets/generated/skill_aegis_bulwark.jpg",
+  "assets/generated/skill_rapid_slash.jpg",
+  "assets/generated/skill_tempest_cleave.jpg",
+  "assets/generated/skill_arrow_volley.jpg",
+  "assets/generated/skill_piercing_shot.jpg",
+  "assets/generated/skill_siege_barrage.jpg",
   "assets/generated/vfx",
   "assets/generated/vfx_skills",
   "assets/effects/lightning/thunderclap/lit/grid/sprite-sheet.png",
@@ -64,9 +82,22 @@ const ITEMS_TO_COPY = [
   "assets/generated/enemies",
   "assets/spritecook-game-asset-pack",
   "assets/spritecook-inventory-icons",
-  "assets/spritecook-isometric-buildings",
-  "assets/spritecook-pixel-art-characters",
-  "assets/spritecook-spell-icon-set",
+  "assets/spritecook-pixel-art-characters/paladin-knight/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/paladin-knight/walk_sheet.png",
+  "assets/spritecook-pixel-art-characters/paladin-knight/attack_sheet.png",
+  "assets/spritecook-pixel-art-characters/paladin-knight/hurt_sheet.png",
+  "assets/spritecook-pixel-art-characters/paladin-knight/death_sheet.png",
+  "assets/spritecook-pixel-art-characters/royal-goblin/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/royal-goblin/attack_sheet.png",
+  "assets/spritecook-pixel-art-characters/royal-goblin/walk_sheet.png",
+  "assets/spritecook-pixel-art-characters/gilded-knight/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/gilded-knight/attack_sheet.png",
+  "assets/spritecook-pixel-art-characters/gilded-knight/walk_sheet.png",
+  "assets/spritecook-pixel-art-characters/gilded-knight/dash_sheet.png",
+  "assets/spritecook-pixel-art-characters/happy-monk/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/red-cloaked-rogue/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/clockwork-robot/idle_sheet.png",
+  "assets/spritecook-pixel-art-characters/tiny-pirate/idle_sheet.png",
   "assets/generated/hero_icons",
   "assets/generated/slot_silhouettes",
   "assets/generated/npc_icons",
@@ -88,7 +119,20 @@ const ITEMS_TO_COPY = [
   "assets/generated/Dark VFX 1",
   "assets/generated/Dark VFX 2",
   "assets/generated/slahes",
-  "assets/reaver",
+  "assets/reaver/VFX1/sprite-sheet/sprite-sheet.png",
+  "assets/reaver/VFX2/sprite-sheet.png",
+  "assets/reaver/New folder/VFX3/sprite-sheet.png",
+  "assets/reaver/VFX4/sprite-sheet/sprite-sheet.png",
+  "assets/reaver/VFX1/part2(loop)/sprite-sheet.png",
+  "assets/reaver/New folder/VFX1/part1(start)/sprite-sheet.png",
+  "assets/reaver/New folder/VFX1/part3(end)/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 1/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 2/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 3/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 4/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 5/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 6/sprite-sheet.png",
+  "assets/reaver/New folder (2)/VFX 7/sprite-sheet.png",
   "assets/generated/enemies/goblin_slinger.png",
   "assets/generated/enemies/clockwork_sentinel.png",
   "assets/generated/enemies/void_acolyte.png",
@@ -119,37 +163,15 @@ function copyRecursive(src, dest) {
   }
 }
 
+if (fs.existsSync(WWW)) {
+  fs.rmSync(WWW, { recursive: true, force: true });
+}
 fs.mkdirSync(WWW, { recursive: true });
 
 if (fs.existsSync(path.join(DIST, "index.html"))) {
-  const wwwSrc = path.join(WWW, "src");
-  if (fs.existsSync(wwwSrc)) {
-    fs.rmSync(wwwSrc, { recursive: true, force: true });
-  }
-  const wwwAssets = path.join(WWW, "assets");
-  if (fs.existsSync(wwwAssets)) {
-    for (const entry of fs.readdirSync(wwwAssets)) {
-      if (/^(index|phaser)-[A-Za-z0-9_-]+\.(js|css)$/.test(entry)) {
-        fs.unlinkSync(path.join(wwwAssets, entry));
-      }
-    }
-  }
   copyRecursive(DIST, WWW);
 } else {
   console.warn("Warning: dist/index.html not found — run `npm run build` first before `npm run sync`.");
-}
-
-for (const entry of fs.readdirSync(WWW)) {
-  if (entry.startsWith("spritecook-")) {
-    fs.rmSync(path.join(WWW, entry), { recursive: true, force: true });
-  }
-}
-
-const wwwNewAudio = path.join(WWW, "assets/audio/new audio");
-if (fs.existsSync(wwwNewAudio)) {
-  for (const entry of fs.readdirSync(wwwNewAudio)) {
-    if (entry.endsWith(".wav")) fs.unlinkSync(path.join(wwwNewAudio, entry));
-  }
 }
 
 for (const rel of ITEMS_TO_COPY) {

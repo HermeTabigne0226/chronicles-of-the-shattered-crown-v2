@@ -135,8 +135,14 @@ function hashPassword(pw) {
 // WebSocket PvP Lobby & Real-Time Relay State
 const clients = new Map();
 const rooms = new Map();
+let quickMatchQueue = [];
 let nextClientId = 1;
 let nextRoomNum = 1;
+
+function removeFromQuickMatch(clientId) {
+  if (!clientId) return;
+  quickMatchQueue = quickMatchQueue.filter((q) => q.client?.id !== clientId);
+}
 
 function sendWsJson(client, payload) {
   if (!client?.socket || client.socket.destroyed || !client.socket.writable) return;
@@ -177,6 +183,7 @@ function sanitizeCoopBossId(raw) {
 }
 
 function sanitizeHookTimeLimit(raw) {
+  if (raw === "kills5" || raw === "kills10") return raw;
   const n = Math.round(Number(raw) || 2);
   return Math.max(1, Math.min(5, n));
 }
@@ -503,6 +510,7 @@ function handleClientMessage(client, msg) {
   }
 
   if (msg.type === "create_lobby") {
+    removeFromQuickMatch(client.id);
     pruneRooms();
     const now = Date.now();
     if (now - (client.lastLobbyCreatedAt || 0) < CREATE_LOBBY_COOLDOWN_MS) {
@@ -574,6 +582,7 @@ function handleClientMessage(client, msg) {
       sendWsJson(client, { type: "error", code: "bad_password", message: "Incorrect room password." });
       return;
     }
+    removeFromQuickMatch(client.id);
     removeClientFromRoom(client);
     room.players.push({
       id: client.id,
@@ -592,8 +601,112 @@ function handleClientMessage(client, msg) {
   }
 
   if (msg.type === "leave_lobby") {
+    removeFromQuickMatch(client.id);
     removeClientFromRoom(client);
     sendWsJson(client, { type: "lobby_left" });
+    return;
+  }
+
+  if (msg.type === "cancel_quick_match") {
+    removeFromQuickMatch(client.id);
+    sendWsJson(client, { type: "quick_match_cancelled" });
+    return;
+  }
+
+  if (msg.type === "quick_match") {
+    pruneRooms();
+    quickMatchQueue = quickMatchQueue.filter((q) => isClientAlive(q.client) && q.client.id !== client.id);
+    removeClientFromRoom(client);
+
+    const mode = sanitizeRoomMode(msg.mode);
+    const entry = {
+      client,
+      mode,
+      heroName: sanitizeText(msg.heroName, "Challenger", 20),
+      heroClass: ["mage", "gilded", "ranger", "reaver"].includes(msg.heroClass) ? msg.heroClass : "gilded",
+      appVersion: sanitizeText(msg.appVersion, "unknown", 20),
+      loadout: sanitizeLoadout(msg.loadout),
+      mapId: Math.max(0, Math.min(3, Number(msg.mapId) || 0)),
+      coopBossId: sanitizeCoopBossId(msg.coopBossId),
+      hookTimeLimitMin: sanitizeHookTimeLimit(msg.hookTimeLimitMin),
+      hookMapId: sanitizeHookMapId(msg.hookMapId),
+      queuedAt: Date.now(),
+    };
+
+    const peerIdx = quickMatchQueue.findIndex(
+      (q) => q.mode === entry.mode && normalizeAppVer(q.appVersion) === normalizeAppVer(entry.appVersion)
+    );
+    if (peerIdx >= 0) {
+      const [peerEntry] = quickMatchQueue.splice(peerIdx, 1);
+      if (rooms.size >= MAX_ROOMS) {
+        sendWsJson(client, { type: "error", message: "Arena lobbies are full right now. Please join an open lobby!" });
+        sendWsJson(peerEntry.client, { type: "error", message: "Arena lobbies are full right now. Please join an open lobby!" });
+        return;
+      }
+      const id = `arena_${nextRoomNum++}_${crypto.randomBytes(2).toString("hex")}`;
+      const roomName = mode === "hookwars" ? "Quick Hook Wars" : mode === "coop" ? "Quick Co-op Raid" : "Quick Duel";
+      const room = {
+        id,
+        name: roomName,
+        mode,
+        coopBossId: peerEntry.coopBossId,
+        hookTimeLimitMin: peerEntry.hookTimeLimitMin,
+        hookMapId: peerEntry.hookMapId,
+        mapId: peerEntry.mapId,
+        passwordHash: "",
+        hostIp: peerEntry.client.ip,
+        status: "lobby",
+        round: 1,
+        roundEnded: false,
+        roundTimer: null,
+        lethalVerifyTimer: null,
+        autoStartTimer: null,
+        autoStartAt: Date.now() + 3200,
+        scores: [0, 0],
+        players: [
+          {
+            id: peerEntry.client.id,
+            client: peerEntry.client,
+            heroName: peerEntry.heroName,
+            heroClass: peerEntry.heroClass,
+            appVersion: peerEntry.appVersion,
+            loadout: peerEntry.loadout,
+            ready: true,
+          },
+          {
+            id: entry.client.id,
+            client: entry.client,
+            heroName: entry.heroName,
+            heroClass: entry.heroClass,
+            appVersion: entry.appVersion,
+            loadout: entry.loadout,
+            ready: true,
+          },
+        ],
+      };
+      rooms.set(id, room);
+      peerEntry.client.roomId = id;
+      entry.client.roomId = id;
+      room.autoStartTimer = setTimeout(() => {
+        if (rooms.has(room.id) && room.status === "lobby" && room.players.length === 2 && room.players.every((x) => x.ready) && !hasVersionMismatch(room)) {
+          launchPvpRoomMatch(room);
+        } else {
+          clearRoomAutoStart(room);
+        }
+      }, 3200);
+      const detail = serializeRoomDetail(room);
+      sendWsJson(peerEntry.client, { type: "lobby_joined", slot: 0, room: detail, quickMatch: true });
+      sendWsJson(entry.client, { type: "lobby_joined", slot: 1, room: detail, quickMatch: true });
+      broadcastLobbies();
+      return;
+    }
+
+    quickMatchQueue.push(entry);
+    sendWsJson(client, {
+      type: "quick_match_queued",
+      mode: entry.mode,
+      position: quickMatchQueue.filter((q) => q.mode === entry.mode).length,
+    });
     return;
   }
 
@@ -1055,6 +1168,7 @@ server.on("upgrade", (req, socket) => {
   const cleanup = () => {
     if (!clients.has(client.id)) return;
     clients.delete(client.id);
+    removeFromQuickMatch(client.id);
     removeClientFromRoom(client);
   };
   socket.on("close", cleanup);
@@ -1069,6 +1183,7 @@ setInterval(() => {
     if (!isClientAlive(client) || now - (client.lastSeen || 0) > 40000) {
       clients.delete(client.id);
       try { client.socket?.destroy(); } catch {}
+      removeFromQuickMatch(client.id);
       removeClientFromRoom(client);
       removedAny = true;
     } else {

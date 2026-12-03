@@ -1,0 +1,12 @@
+name = "shattered-crown-pvp"
+main = "src/worker.js"
+compatibility_date = "2025-03-01"
+
+[durable_objects]
+bindings = [
+  { name = "PVP_HUB", class_name = "PvpHub" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PvpHub"]

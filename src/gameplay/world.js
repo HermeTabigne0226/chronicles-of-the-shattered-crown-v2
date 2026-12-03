@@ -1208,6 +1208,8 @@ export function updateSimulation(dt) {
   if (s.isPvp && !s.pvpRoundEnded) {
     if (s.isCoopRaid) {
       s.coopElapsed = (s.coopElapsed || 0) + dt;
+    } else if (s.isHookWars && ((s.hookWarsGoalKills || 0) > 0 || s.hookWarsSuddenDeath)) {
+      s.pvpRoundTimer = (s.pvpRoundTimer || 0) + dt;
     } else {
       s.pvpRoundTimer = Math.max(0, (s.pvpRoundTimer ?? 99) - dt);
       if (s.pvpRoundTimer <= 0 && !s.pvpTimeoutSent) {

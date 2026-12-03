@@ -256,4 +256,33 @@ describe("server.js — PvP Room Lifecycle & Hit Validation", () => {
       p2.close();
     }
   });
+
+  it("pairs two searching players via quick_match and supports cancel_quick_match", async () => {
+    const p1 = await makeWsClient(wsUrl);
+    const p2 = await makeWsClient(wsUrl);
+    try {
+      p1.send({ type: "quick_match", mode: "hookwars", heroName: "HookerA", appVersion: "v.1.5.0.5" });
+      const queued = await p1.waitFor((m) => m.type === "quick_match_queued");
+      assert.equal(queued.mode, "hookwars");
+
+      p1.send({ type: "cancel_quick_match" });
+      const cancelled = await p1.waitFor((m) => m.type === "quick_match_cancelled");
+      assert.equal(cancelled.type, "quick_match_cancelled");
+
+      p1.send({ type: "quick_match", mode: "hookwars", heroName: "HookerA", hookTimeLimitMin: "kills5", appVersion: "v.1.5.0.5" });
+      await p1.waitFor((m) => m.type === "quick_match_queued");
+
+      p2.send({ type: "quick_match", mode: "hookwars", heroName: "HookerB", hookTimeLimitMin: "kills5", appVersion: "v.1.5.0.5" });
+      const j1 = await p1.waitFor((m) => m.type === "lobby_joined");
+      const j2 = await p2.waitFor((m) => m.type === "lobby_joined");
+      assert.equal(j1.quickMatch, true);
+      assert.equal(j2.quickMatch, true);
+      assert.equal(j1.room.mode, "hookwars");
+      assert.equal(j1.room.players.every((p) => p.ready), true);
+      assert.ok(j1.room.autoStartSec > 0);
+    } finally {
+      p1.close();
+      p2.close();
+    }
+  });
 });

@@ -1030,7 +1030,13 @@ export function performDash() {
   p.dashDirX = dx;
   p.dashDirY = dy;
   p.dashTimer = 0.16;
-  p.dashCd = s.isPvpSandbox && s.pvpSandboxNoCd ? 0 : s.isHookWars ? 2.5 : s.isPvp ? 6.0 : getDashCooldown(p);
+  p.dashCd = s.isPvpSandbox && s.pvpSandboxNoCd
+    ? 0
+    : s.isHookWars
+      ? Math.max(1.25, 2.5 - (s.hookWarsUpgrades?.dash || 0) * 0.25)
+      : s.isPvp
+        ? 6.0
+        : getDashCooldown(p);
   p.iFrames = Math.max(p.iFrames, 0.24);
   p.facingLeft = dx < 0;
   if (p.heroClass === "mage" || p.heroClass === "gilded" || p.heroClass === "reaver") {

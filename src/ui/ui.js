@@ -2,7 +2,7 @@ import { bgm, sfx } from "../core/audio.js";
 import { markTutorialAction, renderTutorialCard } from "../core/tutorial.js";
 import { castSpell, combatHooks, upgradeSkillById } from "../gameplay/combat.js";
 import { CLASS_DEFAULT_LOADOUTS, DEFAULT_LOADOUT, HERO_CLASSES, RELICS, SPELLS } from "../data/data.js";
-import { pvpHooks } from "../pvp/pvp.js";
+import { HOOK_WARS_UPGRADE_COSTS, pvpHooks } from "../pvp/pvp.js";
 import { renderHooks } from "../render/renderer.js";
 import {
   addLog,
@@ -682,7 +682,7 @@ export function updateCooldownUI() {
         : subType === "book"
           ? "Blink Dash"
           : "Dash";
-  const dashCdMax = s.isHookWars ? 2.5 : isPvp ? 6.0 : getDashCooldown(p);
+  const dashCdMax = s.isHookWars ? Math.max(1.25, 2.5 - (s.hookWarsUpgrades?.dash || 0) * 0.25) : isPvp ? 6.0 : getDashCooldown(p);
   const hookLockedDash = Boolean(s.isHookWars && s.hookWarsInFlight);
   const dashBtn = document.getElementById("btn-dash");
   if (dashBtn) {
@@ -1319,6 +1319,90 @@ const HOOK_RUNE_UI_META = {
 };
 let hwCalloutTimer = null;
 let hwFlashTimer = null;
+let hwHudCache = null;
+let hwHudPrev = Object.create(null);
+let hwHudLastTs = 0;
+
+function resetHwHudState() {
+  hwHudPrev = Object.create(null);
+  hwHudLastTs = 0;
+}
+
+function getHwHudRefs() {
+  if (hwHudCache && hwHudCache.root?.isConnected) return hwHudCache;
+  const root = document.getElementById("hookwars-hud");
+  if (!root) return null;
+  const sideRefs = (prefix) => ({
+    side: document.getElementById(`hw-${prefix}-side`),
+    name: document.getElementById(`hw-${prefix}-name`),
+    tag: document.getElementById(`hw-${prefix}-tag`),
+    streak: document.getElementById(`hw-${prefix}-streak`),
+    fill: document.getElementById(`hw-${prefix}-hp-fill`),
+    text: document.getElementById(`hw-${prefix}-hp-text`),
+    hitState: document.getElementById(`hw-${prefix}-hit-state`),
+    hookPill: document.getElementById(`hw-${prefix}-hook-cd`),
+    dashPill: document.getElementById(`hw-${prefix}-dash-cd`),
+    accPill: document.getElementById(`hw-${prefix}-acc`),
+    buffPill: document.getElementById(`hw-${prefix}-buff`),
+    buffImg: document.getElementById(`hw-${prefix}-buff-img`),
+    buffTxt: document.getElementById(`hw-${prefix}-buff-text`),
+  });
+  hwHudCache = {
+    root,
+    sbBar: document.getElementById("pvp-sandbox-bar"),
+    p1: sideRefs("p1"),
+    p2: sideRefs("p2"),
+    arena: document.getElementById("hw-arena-name"),
+    sc0: document.getElementById("hw-score-0"),
+    sc1: document.getElementById("hw-score-1"),
+    timer: document.getElementById("hw-timer"),
+    riverRune: document.getElementById("hw-river-rune"),
+    riverImg: document.getElementById("hw-river-rune-img"),
+    riverText: document.getElementById("hw-river-rune-text"),
+    upgStrip: document.getElementById("hw-upgrade-strip"),
+    goldVal: document.getElementById("hw-gold-val"),
+    upgBtns: ["spd", "rng", "dmg", "dash"].map((kind) => {
+      const btn = document.querySelector(`[data-hw-upg="${kind}"]`);
+      return {
+        kind,
+        btn,
+        nameEl: btn?.querySelector(".hw-upg-name") || null,
+        costEl: btn?.querySelector(".hw-upg-cost") || null,
+      };
+    }),
+  };
+  return hwHudCache;
+}
+
+function hwSetText(el, key, val) {
+  if (!el || hwHudPrev[key] === val) return;
+  hwHudPrev[key] = val;
+  el.textContent = val;
+}
+
+function hwSetClass(el, key, val) {
+  if (!el || hwHudPrev[key] === val) return;
+  hwHudPrev[key] = val;
+  el.className = val;
+}
+
+function hwSetHidden(el, key, hidden) {
+  if (!el || hwHudPrev[key] === hidden) return;
+  hwHudPrev[key] = hidden;
+  el.hidden = hidden;
+}
+
+function hwToggleClass(el, cls, key, active) {
+  if (!el || hwHudPrev[key] === active) return;
+  hwHudPrev[key] = active;
+  el.classList.toggle(cls, active);
+}
+
+function hwSetWidth(el, key, val) {
+  if (!el || hwHudPrev[key] === val) return;
+  hwHudPrev[key] = val;
+  el.style.width = val;
+}
 
 export function clearHookWarsCallout() {
   if (hwCalloutTimer) {
@@ -1331,8 +1415,34 @@ export function clearHookWarsCallout() {
   }
   const banner = document.getElementById("hw-hit-banner");
   const flash = document.getElementById("hw-screen-flash");
+  const kf = document.getElementById("hw-killfeed");
+  const upg = document.getElementById("hw-upgrade-strip");
+  const emotePop = document.getElementById("hw-emote-pop");
   if (banner) banner.hidden = true;
   if (flash) flash.hidden = true;
+  if (kf) {
+    kf.innerHTML = "";
+    kf.hidden = true;
+  }
+  if (upg) upg.hidden = true;
+  if (emotePop) emotePop.hidden = true;
+}
+
+export function pushHookWarsKillFeed({ text = "", tone = "you" } = {}) {
+  const kf = document.getElementById("hw-killfeed");
+  if (!kf || !text) return;
+  kf.hidden = false;
+  const item = document.createElement("div");
+  item.className = `hw-kf-item tone-${tone}`;
+  item.textContent = text;
+  kf.appendChild(item);
+  while (kf.children.length > 2) {
+    kf.firstElementChild?.remove();
+  }
+  setTimeout(() => {
+    item.remove();
+    if (kf.children.length === 0) kf.hidden = true;
+  }, 4500);
 }
 
 export function triggerHookWarsCallout({ variant = "hit", badge = "", title = "", detail = "", durationMs = 1750 } = {}) {
@@ -1403,6 +1513,7 @@ export function updateRoomAndBossHUD() {
     if (s.isCoopRaid && coopHud) {
       if (sfHud) sfHud.hidden = true;
       if (hwHud) hwHud.hidden = true;
+      resetHwHudState();
       coopHud.hidden = false;
       const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
       const oppCls = HERO_CLASSES[opp?.heroClass === "paladin" ? "gilded" : opp?.heroClass] || HERO_CLASSES.gilded;
@@ -1456,30 +1567,56 @@ export function updateRoomAndBossHUD() {
     }
 
     if (s.isHookWars && hwHud) {
-      if (sfHud) sfHud.hidden = true;
-      if (coopHud) coopHud.hidden = true;
-      hwHud.hidden = false;
-      const sbBar = document.getElementById("pvp-sandbox-bar");
-      if (sbBar) sbBar.hidden = true;
+      if (sfHud && !sfHud.hidden) sfHud.hidden = true;
+      if (coopHud && !coopHud.hidden) coopHud.hidden = true;
+      if (hwHud.hidden) {
+        hwHud.hidden = false;
+        resetHwHudState();
+      }
+      const refs = getHwHudRefs();
+      if (!refs) return;
+      hwSetHidden(refs.sbBar, "sbHidden", true);
+
+      const myHp = Math.max(0, Math.ceil(p.hp));
+      const oppHp = Math.max(0, Math.ceil(opp?.hp ?? 1000));
+      const sc0 = s.hookWarsScore?.[0] || 0;
+      const sc1 = s.hookWarsScore?.[1] || 0;
+      const myFrozen = (p.frozenTimer || 0) > 0;
+      const oppFrozen = (opp?.frozenTimer || 0) > 0;
+      const activeBuff = (s.hookWarsBuffTimer || 0) > 0 ? s.hookWarsBuff : null;
+      const activeRuneKind = s.hookWarsRune?.kind || "";
+      const arenaId = s.level?.hookMapCfg?.id || "river";
+      const inFlight = Boolean(s.hookWarsInFlight);
+      const gold = Math.floor(s.hookWarsGold || 0);
+      const upgSig = `${s.hookWarsUpgrades?.spd || 0}${s.hookWarsUpgrades?.rng || 0}${s.hookWarsUpgrades?.dmg || 0}${s.hookWarsUpgrades?.dash || 0}`;
+      const evKind = s.hookWarsEvent?.kind || "";
+      const runeCount = Array.isArray(s.hookWarsRunes) ? s.hookWarsRunes.length : activeRuneKind ? 1 : 0;
+      const stateSig = `${myHp}|${oppHp}|${sc0}|${sc1}|${s.hookWarsStreak || 0}|${activeBuff || ""}|${activeRuneKind}|${runeCount}|${evKind}|${myFrozen}|${oppFrozen}|${arenaId}|${inFlight}|${gold}|${upgSig}|${Boolean(s.hookWarsSuddenDeath)}`;
+      const nowTs = performance.now();
+      if (hwHudPrev._sig === stateSig && nowTs - hwHudLastTs < 80) {
+        return;
+      }
+      hwHudPrev._sig = stateSig;
+      hwHudLastTs = nowTs;
 
       const mySide = {
         isLocal: true,
         name: p.name || "Player 1",
         tag: "YOU",
-        hp: Math.max(0, Math.ceil(p.hp)),
+        hp: myHp,
         maxHp: 1000,
-        frozen: (p.frozenTimer || 0) > 0,
+        frozen: myFrozen,
         streak: s.hookWarsStreak || 0,
-        buff: (s.hookWarsBuffTimer || 0) > 0 ? s.hookWarsBuff : null,
+        buff: activeBuff,
         buffTimer: s.hookWarsBuffTimer || 0,
       };
       const oppSide = {
         isLocal: false,
         name: opp?.name || (s.isHookWarsBot ? "Hook Bot" : "Rival"),
         tag: s.isHookWarsBot ? "BOT" : "RIVAL",
-        hp: Math.max(0, Math.ceil(opp?.hp ?? 1000)),
+        hp: oppHp,
         maxHp: 1000,
-        frozen: (opp?.frozenTimer || 0) > 0,
+        frozen: oppFrozen,
         streak: 0,
         buff: null,
         buffTimer: 0,
@@ -1487,153 +1624,155 @@ export function updateRoomAndBossHUD() {
       const slot0Data = s.pvpMySlot === 1 ? oppSide : mySide;
       const slot1Data = s.pvpMySlot === 1 ? mySide : oppSide;
 
-      const applyHwSide = (prefix, d) => {
-        const sideEl = document.getElementById(`hw-${prefix}-side`);
-        const nameEl = document.getElementById(`hw-${prefix}-name`);
-        const tagEl = document.getElementById(`hw-${prefix}-tag`);
-        const streakEl = document.getElementById(`hw-${prefix}-streak`);
-        const fillEl = document.getElementById(`hw-${prefix}-hp-fill`);
-        const textEl = document.getElementById(`hw-${prefix}-hp-text`);
-        const hitStateEl = document.getElementById(`hw-${prefix}-hit-state`);
-        const hookPill = document.getElementById(`hw-${prefix}-hook-cd`);
-        const dashPill = document.getElementById(`hw-${prefix}-dash-cd`);
-        const accPill = document.getElementById(`hw-${prefix}-acc`);
-        const buffPill = document.getElementById(`hw-${prefix}-buff`);
-        const buffImg = document.getElementById(`hw-${prefix}-buff-img`);
-        const buffTxt = document.getElementById(`hw-${prefix}-buff-text`);
+      const applyHwSide = (prefix, sideRefs, d) => {
+        if (!sideRefs) return;
+        hwToggleClass(sideRefs.side, "has-aegis", `${prefix}Aegis`, Boolean(d.isLocal && d.buff === "aegis"));
+        hwSetText(sideRefs.name, `${prefix}Name`, d.name);
+        hwSetText(sideRefs.tag, `${prefix}Tag`, d.tag);
+        const hideStreak = !d.isLocal || d.streak < 2;
+        hwSetHidden(sideRefs.streak, `${prefix}StreakH`, hideStreak);
+        if (!hideStreak) hwSetText(sideRefs.streak, `${prefix}Streak`, `🔥 ${d.streak}x`);
 
-        if (sideEl) sideEl.classList.toggle("has-aegis", Boolean(d.isLocal && d.buff === "aegis"));
-        if (nameEl) nameEl.textContent = d.name;
-        if (tagEl) tagEl.textContent = d.tag;
-        if (streakEl) {
-          streakEl.hidden = !d.isLocal || d.streak < 2;
-          if (!streakEl.hidden) streakEl.textContent = `🔥 ${d.streak}x`;
-        }
-        const pct = Math.max(0, Math.min(100, (d.hp / d.maxHp) * 100));
+        const pctStr = `${Math.max(0, Math.min(100, (d.hp / d.maxHp) * 100))}%`;
         const isOneHit = d.hp > 0 && d.hp <= 500;
-        if (fillEl) {
-          fillEl.style.width = `${pct}%`;
-          fillEl.classList.toggle("one-hit", isOneHit);
-          fillEl.classList.toggle("frozen", d.frozen);
-        }
-        if (textEl) textEl.textContent = `${d.hp} / ${d.maxHp}`;
-        if (hitStateEl) {
-          hitStateEl.textContent = isOneHit ? "1-HIT!" : "2 HITS";
-          hitStateEl.classList.toggle("is-onehit", isOneHit);
-        }
+        hwSetWidth(sideRefs.fill, `${prefix}FillW`, pctStr);
+        hwToggleClass(sideRefs.fill, "one-hit", `${prefix}OneHit`, isOneHit);
+        hwToggleClass(sideRefs.fill, "frozen", `${prefix}Frozen`, d.frozen);
+        hwSetText(sideRefs.text, `${prefix}HpTxt`, `${d.hp} / ${d.maxHp}`);
+        hwSetText(sideRefs.hitState, `${prefix}HitTxt`, isOneHit ? "1-HIT!" : "2 HITS");
+        hwToggleClass(sideRefs.hitState, "is-onehit", `${prefix}HitCls`, isOneHit);
 
         if (d.isLocal) {
-          if (hookPill) {
-            hookPill.hidden = false;
-            const inFlight = Boolean(s.hookWarsInFlight);
-            const hCd = s.hookWarsCd || 0;
-            hookPill.className = `hw-pill ${inFlight || hCd > 0 ? "on-cd" : "ready"}`;
-            hookPill.textContent = inFlight ? "HOOK FLYING" : hCd > 0 ? `HOOK ${hCd.toFixed(1)}s` : "HOOK READY";
-          }
-          if (dashPill) {
-            dashPill.hidden = false;
-            const dCd = p.dashCd || 0;
-            const locked = Boolean(s.hookWarsInFlight);
-            dashPill.className = `hw-pill ${locked || dCd > 0 ? "on-cd" : "ready"}`;
-            dashPill.textContent = locked ? "DASH LOCKED" : dCd > 0 ? `DASH ${dCd.toFixed(1)}s` : "DASH READY";
-          }
-          if (accPill) {
-            const st = s.hookWarsStats || {};
-            const thrown = st.thrown || 0;
-            const landed = st.landed || 0;
-            const acc = thrown > 0 ? Math.round((landed / thrown) * 100) : 0;
-            accPill.hidden = false;
-            accPill.textContent = `${acc}% ACC`;
-          }
-          if (buffPill && buffImg && buffTxt) {
-            const meta = d.buff ? HOOK_RUNE_UI_META[d.buff] : null;
-            if (meta) {
-              buffPill.hidden = false;
-              buffPill.style.setProperty("--hw-buff-color", meta.color);
-              if (buffPill.dataset.kind !== d.buff) {
-                buffPill.dataset.kind = d.buff;
-                buffImg.src = meta.src;
-              }
-              buffTxt.textContent = `${meta.short} ${Math.ceil(d.buffTimer)}s`;
-            } else {
-              buffPill.hidden = true;
-              delete buffPill.dataset.kind;
+          hwSetHidden(sideRefs.hookPill, `${prefix}HookH`, false);
+          const hCd = s.hookWarsCd || 0;
+          hwSetClass(sideRefs.hookPill, `${prefix}HookC`, `hw-pill ${inFlight || hCd > 0 ? "on-cd" : "ready"}`);
+          hwSetText(sideRefs.hookPill, `${prefix}HookT`, inFlight ? "HOOK FLYING" : hCd > 0 ? `HOOK ${hCd.toFixed(1)}s` : "HOOK READY");
+
+          hwSetHidden(sideRefs.dashPill, `${prefix}DashH`, false);
+          const dCd = p.dashCd || 0;
+          hwSetClass(sideRefs.dashPill, `${prefix}DashC`, `hw-pill ${inFlight || dCd > 0 ? "on-cd" : "ready"}`);
+          hwSetText(sideRefs.dashPill, `${prefix}DashT`, inFlight ? "DASH LOCKED" : dCd > 0 ? `DASH ${dCd.toFixed(1)}s` : "DASH READY");
+
+          const st = s.hookWarsStats || {};
+          const thrown = st.thrown || 0;
+          const landed = st.landed || 0;
+          const acc = thrown > 0 ? Math.round((landed / thrown) * 100) : 0;
+          hwSetHidden(sideRefs.accPill, `${prefix}AccH`, false);
+          hwSetText(sideRefs.accPill, `${prefix}AccT`, `${acc}% ACC`);
+
+          const meta = d.buff ? HOOK_RUNE_UI_META[d.buff] : null;
+          if (meta) {
+            hwSetHidden(sideRefs.buffPill, `${prefix}BuffH`, false);
+            if (hwHudPrev[`${prefix}BuffKind`] !== d.buff) {
+              hwHudPrev[`${prefix}BuffKind`] = d.buff;
+              sideRefs.buffPill?.style.setProperty("--hw-buff-color", meta.color);
+              if (sideRefs.buffImg) sideRefs.buffImg.src = meta.src;
             }
+            hwSetText(sideRefs.buffTxt, `${prefix}BuffT`, `${meta.short} ${Math.ceil(d.buffTimer)}s`);
+          } else {
+            hwSetHidden(sideRefs.buffPill, `${prefix}BuffH`, true);
+            hwHudPrev[`${prefix}BuffKind`] = "";
           }
         } else {
-          if (hookPill) {
-            hookPill.hidden = false;
-            const oppHooking = (s.hookWarsHooks || []).some((hk) => hk.owner === "opp");
-            hookPill.className = `hw-pill ${d.frozen ? "frozen" : oppHooking ? "on-cd" : "ready"}`;
-            hookPill.textContent = d.frozen ? "FROZEN" : oppHooking ? "HOOKING" : "READY";
-          }
-          if (dashPill) dashPill.hidden = true;
-          if (accPill) accPill.hidden = true;
-          if (buffPill) buffPill.hidden = true;
+          hwSetHidden(sideRefs.hookPill, `${prefix}HookH`, false);
+          const oppHooking = (s.hookWarsHooks || []).some((hk) => hk.owner === "opp");
+          hwSetClass(sideRefs.hookPill, `${prefix}HookC`, `hw-pill ${d.frozen ? "frozen" : oppHooking ? "on-cd" : "ready"}`);
+          hwSetText(sideRefs.hookPill, `${prefix}HookT`, d.frozen ? "FROZEN" : oppHooking ? "HOOKING" : "READY");
+          hwSetHidden(sideRefs.dashPill, `${prefix}DashH`, true);
+          hwSetHidden(sideRefs.accPill, `${prefix}AccH`, true);
+          hwSetHidden(sideRefs.buffPill, `${prefix}BuffH`, true);
         }
       };
 
-      applyHwSide("p1", slot0Data);
-      applyHwSide("p2", slot1Data);
+      applyHwSide("p1", refs.p1, slot0Data);
+      applyHwSide("p2", refs.p2, slot1Data);
 
-      const arenaEl = document.getElementById("hw-arena-name");
-      if (arenaEl) arenaEl.textContent = (s.level?.hookMapCfg?.name || "Emerald River Gorge").toUpperCase();
+      hwSetText(refs.arena, "arena", (s.level?.hookMapCfg?.name || "Emerald River Gorge").toUpperCase());
 
-      const sc0 = s.hookWarsScore?.[0] || 0;
-      const sc1 = s.hookWarsScore?.[1] || 0;
-      const updateScoreEl = (id, val) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const prev = Number(el.dataset.prevScore ?? -1);
+      const updateScoreEl = (el, key, val) => {
+        if (!el || hwHudPrev[key] === val) return;
+        const prev = hwHudPrev[key];
+        hwHudPrev[key] = val;
         el.textContent = String(val);
-        if (prev >= 0 && val > prev) {
+        if (typeof prev === "number" && val > prev) {
           el.classList.remove("score-pop");
           void el.offsetWidth;
           el.classList.add("score-pop");
         }
-        el.dataset.prevScore = String(val);
       };
-      updateScoreEl("hw-score-0", sc0);
-      updateScoreEl("hw-score-1", sc1);
+      updateScoreEl(refs.sc0, "sc0", sc0);
+      updateScoreEl(refs.sc1, "sc1", sc1);
 
-      const hwTimerEl = document.getElementById("hw-timer");
-      const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 120));
-      if (hwTimerEl) {
+      if (s.hookWarsSuddenDeath) {
+        hwSetText(refs.timer, "timer", "SD · 1-SHOT");
+        hwToggleClass(refs.timer, "low", "timerLow", true);
+      } else if ((s.hookWarsGoalKills || 0) > 0) {
+        hwSetText(refs.timer, "timer", `FIRST TO ${s.hookWarsGoalKills}`);
+        hwToggleClass(refs.timer, "low", "timerLow", false);
+      } else {
+        const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 120));
         const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
         const ss = String(remSec % 60).padStart(2, "0");
-        hwTimerEl.textContent = `${mm}:${ss}`;
-        hwTimerEl.classList.toggle("low", remSec <= 15);
+        hwSetText(refs.timer, "timer", `${mm}:${ss}`);
+        hwToggleClass(refs.timer, "low", "timerLow", remSec <= 15);
       }
 
-      const riverRuneEl = document.getElementById("hw-river-rune");
-      const riverImg = document.getElementById("hw-river-rune-img");
-      const riverText = document.getElementById("hw-river-rune-text");
-      if (riverRuneEl && riverImg && riverText) {
-        const activeRune = s.hookWarsRune;
-        const runeMeta = activeRune ? HOOK_RUNE_UI_META[activeRune.kind] : null;
-        if (activeRune && runeMeta) {
-          riverRuneEl.classList.add("is-live");
-          riverRuneEl.style.setProperty("--hw-rune-color", activeRune.color || runeMeta.color);
-          if (riverRuneEl.dataset.kind !== activeRune.kind) {
-            riverRuneEl.dataset.kind = activeRune.kind;
-            riverImg.src = runeMeta.src;
-          }
-          riverImg.hidden = false;
-          riverText.textContent = `IN RIVER: ${runeMeta.short}`;
-        } else {
-          riverRuneEl.classList.remove("is-live");
-          delete riverRuneEl.dataset.kind;
-          riverImg.hidden = true;
-          riverText.textContent = `NEXT RUNE ${Math.max(1, Math.ceil(s.hookWarsRuneTimer || 0))}s`;
+      hwSetHidden(refs.upgStrip, "upgStripH", false);
+      hwSetText(refs.goldVal, "goldVal", String(gold));
+      const upgLabels = { spd: "SPD", rng: "RNG", dmg: "DMG", dash: "DASH" };
+      for (const u of refs.upgBtns || []) {
+        if (!u.btn) continue;
+        const lv = s.hookWarsUpgrades?.[u.kind] || 0;
+        const maxed = lv >= HOOK_WARS_UPGRADE_COSTS.length;
+        const cost = maxed ? 0 : HOOK_WARS_UPGRADE_COSTS[lv];
+        const canAfford = !maxed && gold >= cost;
+        hwSetText(u.nameEl, `upgN_${u.kind}`, `${upgLabels[u.kind]} ${lv}`);
+        hwSetText(u.costEl, `upgC_${u.kind}`, maxed ? "MAX" : `${cost}g`);
+        hwToggleClass(u.btn, "can-afford", `upgA_${u.kind}`, canAfford);
+        hwToggleClass(u.btn, "maxed", `upgM_${u.kind}`, maxed);
+        u.btn.disabled = !canAfford;
+      }
+
+      const activeRune = s.hookWarsRune;
+      const runeMeta = activeRune ? HOOK_RUNE_UI_META[activeRune.kind] : null;
+      if (s.hookWarsEvent?.kind === "frenzy") {
+        hwToggleClass(refs.riverRune, "is-live", "riverLive", true);
+        if (hwHudPrev.riverKind !== "frenzy") {
+          hwHudPrev.riverKind = "frenzy";
+          refs.riverRune?.style.setProperty("--hw-rune-color", "#fb923c");
         }
+        hwSetHidden(refs.riverImg, "riverImgH", true);
+        hwSetText(refs.riverText, "riverT", `🔥 FRENZY ${Math.max(1, Math.ceil(s.hookWarsEvent.timer || 0))}s`);
+      } else if (activeRune && runeMeta) {
+        hwToggleClass(refs.riverRune, "is-live", "riverLive", true);
+        if (hwHudPrev.riverKind !== activeRune.kind) {
+          hwHudPrev.riverKind = activeRune.kind;
+          refs.riverRune?.style.setProperty("--hw-rune-color", activeRune.color || runeMeta.color);
+          if (refs.riverImg) refs.riverImg.src = runeMeta.src;
+        }
+        hwSetHidden(refs.riverImg, "riverImgH", false);
+        hwSetText(refs.riverText, "riverT", runeCount > 1 ? `IN RIVER: ${runeCount} RUNES` : `IN RIVER: ${runeMeta.short}`);
+      } else {
+        hwToggleClass(refs.riverRune, "is-live", "riverLive", false);
+        hwHudPrev.riverKind = "";
+        hwSetHidden(refs.riverImg, "riverImgH", true);
+        hwSetText(refs.riverText, "riverT", `NEXT RUNE ${Math.max(1, Math.ceil(s.hookWarsRuneTimer || 0))}s`);
       }
 
-      bgm.play("boss");
+      if (hwHudPrev.bgm !== "boss") {
+        hwHudPrev.bgm = "boss";
+        bgm.play("boss");
+      }
       return;
     }
 
     if (coopHud) coopHud.hidden = true;
     if (hwHud) hwHud.hidden = true;
+    const hwUpgHide = document.getElementById("hw-upgrade-strip");
+    if (hwUpgHide) hwUpgHide.hidden = true;
+    const hwEmoteHide = document.getElementById("hw-emote-pop");
+    if (hwEmoteHide) hwEmoteHide.hidden = true;
+    resetHwHudState();
     if (sfHud) {
       sfHud.hidden = false;
       const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
@@ -1817,6 +1956,7 @@ export function updateRoomAndBossHUD() {
   if (sfHud) sfHud.hidden = true;
   if (coopHud) coopHud.hidden = true;
   if (hwHud) hwHud.hidden = true;
+  resetHwHudState();
   clearHookWarsCallout();
   const sbBarRestore = document.getElementById("pvp-sandbox-bar");
   if (sbBarRestore) sbBarRestore.hidden = true;
@@ -1993,6 +2133,22 @@ export function syncSettingsUI() {
   const gfxLabels = { high: "High", medium: "Medium", low: "Low" };
   const gfxBtn = document.getElementById("setting-graphics-btn");
   if (gfxBtn) gfxBtn.textContent = gfxLabels[m.settings.graphicsQuality || "high"] || "High";
+  if (!m.settings.resScale) m.settings.resScale = isTouchOnlyDevice() ? "balanced" : "native";
+  const resLabels = { performance: "Performance", balanced: "Balanced", native: "Native" };
+  const resBtn = document.getElementById("setting-res-scale-btn");
+  if (resBtn) resBtn.textContent = resLabels[m.settings.resScale] || "Balanced";
+  if (!Number.isFinite(Number(m.settings.touchOpacity))) m.settings.touchOpacity = 92;
+  const touchOp = Math.max(45, Math.min(100, Math.round(Number(m.settings.touchOpacity))));
+  document.documentElement.style.setProperty("--touch-ctrl-opacity", String(touchOp / 100));
+  const opSlider = document.getElementById("setting-touch-opacity");
+  if (opSlider && Number(opSlider.value) !== touchOp) opSlider.value = String(touchOp);
+  const opValEl = document.getElementById("setting-touch-opacity-val");
+  if (opValEl) opValEl.textContent = `${touchOp}%`;
+  if (!m.settings.touchSpacing) m.settings.touchSpacing = "default";
+  document.body.dataset.touchSpacing = m.settings.touchSpacing;
+  const spacingLabels = { default: "Default", compact: "Compact", wide: "Wide" };
+  const spacingBtn = document.getElementById("setting-touch-spacing-btn");
+  if (spacingBtn) spacingBtn.textContent = spacingLabels[m.settings.touchSpacing] || "Default";
   updatePerfHUD();
 }
 
@@ -2057,3 +2213,4 @@ pvpHooks.hideMainMenu = hideMainMenu;
 pvpHooks.showMainMenu = showMainMenu;
 pvpHooks.triggerHookWarsCallout = triggerHookWarsCallout;
 pvpHooks.clearHookWarsCallout = clearHookWarsCallout;
+pvpHooks.pushHookWarsKillFeed = pushHookWarsKillFeed;

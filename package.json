@@ -1,6 +1,6 @@
 {
   "name": "rpg-games",
-  "version": "1.5.0.5",
+  "version": "1.5.0.6",
   "description": "",
   "main": "sw.js",
   "scripts": {
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "sync": "npm run build && node scripts/sync-www.js",
     "serve": "node server.js",
+    "game": "npm run sync && node server.js",
     "test": "node scripts/check-syntax.js && node --test tests/*.test.mjs"
   },
   "keywords": [],

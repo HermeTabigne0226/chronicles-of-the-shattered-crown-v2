@@ -175,14 +175,20 @@ export function renderFrame(ts) {
   };
 
   let bossIntroBlend = 0;
+  let viewW = MAP_W * TILE_SIZE;
+  let viewH = MAP_H * TILE_SIZE;
+  const resKey = runtime.meta?.settings?.resScale || (isTouchOnlyDevice() ? "balanced" : "native");
+  const resScale = isMobileLayout() ? (resKey === "performance" ? 0.78 : resKey === "balanced" ? 0.9 : 1.0) : 1.0;
   if (isMobileLayout()) {
     const vw = window.innerWidth || 800;
     const vh = window.innerHeight || 360;
-    const targetH = 340;
-    const targetW = Math.max(420, Math.round(targetH * (vw / vh)));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+    viewH = 340;
+    viewW = Math.max(420, Math.round(viewH * (vw / vh)));
+    const physW = Math.max(1, Math.round(viewW * resScale));
+    const physH = Math.max(1, Math.round(viewH * resScale));
+    if (canvas.width !== physW || canvas.height !== physH) {
+      canvas.width = physW;
+      canvas.height = physH;
     }
     let focusX = s.player.x * TILE_SIZE;
     let focusY = s.player.y * TILE_SIZE;
@@ -210,11 +216,13 @@ export function renderFrame(ts) {
       focusX += camLookX;
       focusY += camLookY;
     }
-    camera.x = focusX - canvas.width / 2;
-    camera.y = focusY - canvas.height / 2;
+    camera.x = focusX - viewW / 2;
+    camera.y = focusY - viewH / 2;
   } else {
     const fullW = MAP_W * TILE_SIZE;
     const fullH = MAP_H * TILE_SIZE;
+    viewW = fullW;
+    viewH = fullH;
     if (canvas.width !== fullW || canvas.height !== fullH) {
       canvas.width = fullW;
       canvas.height = fullH;
@@ -233,14 +241,14 @@ export function renderFrame(ts) {
     camera.y = focusY - fullH / 2;
   }
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(resScale, 0, 0, resScale, 0, 0);
   ctx.imageSmoothingEnabled = false;
   const phaserWorld = Boolean(window.__phaserWorldActive);
   if (phaserWorld) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, viewW, viewH);
   } else {
     ctx.fillStyle = "#06080d";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, viewW, viewH);
   }
 
   ctx.save();
@@ -249,9 +257,9 @@ export function renderFrame(ts) {
   const fallbackBossZoom = !phaserWorld && bossIntroBlend > 0 ? (1 + (isMobileLayout() ? 0.16 : 0.36) * bossIntroBlend) : 1;
   const zoom = baseZoom * fallbackBossZoom * (1 + 0.13 * entryFrac * entryFrac);
   if (zoom !== 1) {
-    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.translate(viewW / 2, viewH / 2);
     ctx.scale(zoom, zoom);
-    ctx.translate(-canvas.width / 2, -canvas.height / 2);
+    ctx.translate(-viewW / 2, -viewH / 2);
   }
   ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
   const shakeSetting = runtime.meta.settings?.screenShake;
@@ -277,13 +285,13 @@ export function renderFrame(ts) {
   const animFrame = runtime.animFrame;
 
   const minTX = Math.max(0, Math.floor(camera.x / TILE_SIZE) - 1);
-  const maxTX = Math.min(MAP_W - 1, Math.ceil((camera.x + canvas.width) / TILE_SIZE) + 1);
+  const maxTX = Math.min(MAP_W - 1, Math.ceil((camera.x + viewW) / TILE_SIZE) + 1);
   const minTY = Math.max(0, Math.floor(camera.y / TILE_SIZE) - 1);
-  const maxTY = Math.min(MAP_H - 1, Math.ceil((camera.y + canvas.height) / TILE_SIZE) + 1);
+  const maxTY = Math.min(MAP_H - 1, Math.ceil((camera.y + viewH) / TILE_SIZE) + 1);
   const viewMinX = camera.x - 64;
-  const viewMaxX = camera.x + canvas.width + 64;
+  const viewMaxX = camera.x + viewW + 64;
   const viewMinY = camera.y - 64;
-  const viewMaxY = camera.y + canvas.height + 64;
+  const viewMaxY = camera.y + viewH + 64;
 
   const pvpMapId = lvl.isPvp ? (lvl.pvpMap?.id ?? 0) : -1;
 
@@ -874,88 +882,104 @@ export function renderFrame(ts) {
     if (r0) {
       const riverLeft = lvl.hookRiverX[0];
       const riverRight = lvl.hookRiverX[lvl.hookRiverX.length - 1];
-      // 1. Elevated banks + shoreline + 2.5D stone pillars
-      for (let ty = r0.y; ty < r0.y + r0.h; ty++) {
-        for (let tx = r0.x; tx < r0.x + r0.w; tx++) {
-          const tile = lvl.grid[ty]?.[tx];
-          const px = tx * TILE_SIZE;
-          const py = ty * TILE_SIZE;
-          if (tile === TILE.FLOOR) {
-            const isShore = tx === riverLeft - 1 || tx === riverRight + 1;
-            ctx.fillStyle = isShore
-              ? ((tx + ty) % 2 === 0 ? "rgba(168, 108, 48, 0.84)" : "rgba(146, 90, 38, 0.84)")
-              : hmCfg.id === "lava"
-                ? ((tx + ty) % 2 === 0 ? "rgba(68, 64, 60, 0.72)" : "rgba(41, 37, 36, 0.72)")
-                : hmCfg.id === "void"
-                  ? ((tx + ty) % 2 === 0 ? "rgba(49, 46, 129, 0.62)" : "rgba(30, 27, 75, 0.62)")
-                  : ((tx + ty) % 2 === 0 ? "rgba(38, 152, 42, 0.68)" : "rgba(29, 128, 34, 0.68)");
-            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-            if (!isShore && ((tx * 17 + ty * 31) % 4 === 0)) {
-              ctx.fillStyle = hmCfg.id === "lava" ? "rgba(251, 146, 60, 0.22)" : hmCfg.id === "void" ? "rgba(192, 132, 252, 0.22)" : "rgba(134, 239, 172, 0.28)";
-              ctx.fillRect(px + 6, py + 7, 4, 2);
-              ctx.fillRect(px + 20, py + 21, 3, 2);
+      const padTop = 12;
+      const padBottom = 14;
+      const originPxX = r0.x * TILE_SIZE;
+      const originPxY = r0.y * TILE_SIZE - padTop;
+      const cacheKey = `${r0.x},${r0.y},${r0.w},${r0.h},${hmCfg.id || "river"}`;
+      if (typeof document !== "undefined" && (!lvl._hwStaticCanvas || lvl._hwStaticKey !== cacheKey)) {
+        const off = document.createElement("canvas");
+        off.width = r0.w * TILE_SIZE;
+        off.height = r0.h * TILE_SIZE + padTop + padBottom;
+        const octx = off.getContext("2d");
+        if (octx) {
+          for (let ty = r0.y; ty < r0.y + r0.h; ty++) {
+            for (let tx = r0.x; tx < r0.x + r0.w; tx++) {
+              const tile = lvl.grid[ty]?.[tx];
+              const px = (tx - r0.x) * TILE_SIZE;
+              const py = (ty - r0.y) * TILE_SIZE + padTop;
+              if (tile === TILE.FLOOR) {
+                const isShore = tx === riverLeft - 1 || tx === riverRight + 1;
+                octx.fillStyle = isShore
+                  ? ((tx + ty) % 2 === 0 ? "rgba(168, 108, 48, 0.84)" : "rgba(146, 90, 38, 0.84)")
+                  : hmCfg.id === "lava"
+                    ? ((tx + ty) % 2 === 0 ? "rgba(68, 64, 60, 0.72)" : "rgba(41, 37, 36, 0.72)")
+                    : hmCfg.id === "void"
+                      ? ((tx + ty) % 2 === 0 ? "rgba(49, 46, 129, 0.62)" : "rgba(30, 27, 75, 0.62)")
+                      : ((tx + ty) % 2 === 0 ? "rgba(38, 152, 42, 0.68)" : "rgba(29, 128, 34, 0.68)");
+                octx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+                if (!isShore && ((tx * 17 + ty * 31) % 4 === 0)) {
+                  octx.fillStyle = hmCfg.id === "lava" ? "rgba(251, 146, 60, 0.22)" : hmCfg.id === "void" ? "rgba(192, 132, 252, 0.22)" : "rgba(134, 239, 172, 0.28)";
+                  octx.fillRect(px + 6, py + 7, 4, 2);
+                  octx.fillRect(px + 20, py + 21, 3, 2);
+                }
+                if (tx === riverLeft - 1) {
+                  octx.fillStyle = "rgba(253, 230, 138, 0.28)";
+                  octx.fillRect(px + TILE_SIZE - 4, py, 4, TILE_SIZE);
+                } else if (tx === riverRight + 1) {
+                  octx.fillStyle = "rgba(253, 230, 138, 0.28)";
+                  octx.fillRect(px, py, 4, TILE_SIZE);
+                }
+              } else if (tile === TILE.WALL && tx !== riverLeft && tx !== riverRight) {
+                octx.fillStyle = "rgba(0, 0, 0, 0.36)";
+                octx.fillRect(px + 4, py + 6, TILE_SIZE, TILE_SIZE);
+                octx.fillStyle = pillarSide;
+                octx.fillRect(px, py + 8, TILE_SIZE, TILE_SIZE - 8);
+                octx.fillStyle = pillarTop;
+                octx.fillRect(px, py - 6, TILE_SIZE, TILE_SIZE - 4);
+                octx.strokeStyle = pillarStroke;
+                octx.lineWidth = 1.5;
+                octx.strokeRect(px + 1, py - 5, TILE_SIZE - 2, TILE_SIZE - 6);
+              }
             }
-            // 2.5D shoreline lip highlight
-            if (tx === riverLeft - 1) {
-              ctx.fillStyle = "rgba(253, 230, 138, 0.28)";
-              ctx.fillRect(px + TILE_SIZE - 4, py, 4, TILE_SIZE);
-            } else if (tx === riverRight + 1) {
-              ctx.fillStyle = "rgba(253, 230, 138, 0.28)";
-              ctx.fillRect(px, py, 4, TILE_SIZE);
-            }
-          } else if (tile === TILE.WALL && tx !== riverLeft && tx !== riverRight) {
-            // 2.5D Raised Stone Pillar (drop shadow + front stone face + beveled top cap)
-            ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
-            ctx.fillRect(px + 4, py + 6, TILE_SIZE, TILE_SIZE);
-            ctx.fillStyle = pillarSide;
-            ctx.fillRect(px, py + 8, TILE_SIZE, TILE_SIZE - 8);
-            ctx.fillStyle = pillarTop;
-            ctx.fillRect(px, py - 6, TILE_SIZE, TILE_SIZE - 4);
-            ctx.strokeStyle = pillarStroke;
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(px + 1, py - 5, TILE_SIZE - 2, TILE_SIZE - 6);
           }
+          const orx = (riverLeft - r0.x) * TILE_SIZE;
+          const orw = lvl.hookRiverX.length * TILE_SIZE;
+          const ory = padTop;
+          const orh = r0.h * TILE_SIZE;
+          const grad = octx.createLinearGradient(orx, ory, orx + orw, ory);
+          grad.addColorStop(0, riverColors[0]);
+          grad.addColorStop(0.5, riverColors[1]);
+          grad.addColorStop(1, riverColors[2]);
+          octx.fillStyle = grad;
+          octx.fillRect(orx, ory, orw, orh);
+          octx.fillStyle = bankColor;
+          octx.fillRect(orx, ory, 7, orh);
+          octx.fillRect(orx + orw - 7, ory, 7, orh);
+          octx.fillStyle = "rgba(2, 6, 23, 0.42)";
+          octx.fillRect(orx + 7, ory, 10, orh);
+          octx.fillRect(orx + orw - 17, ory, 10, orh);
+          octx.fillStyle = bankColor;
+          octx.fillRect(0, padTop - 10, r0.w * TILE_SIZE, 10);
+          octx.fillStyle = pillarSide;
+          octx.fillRect(0, padTop + orh, r0.w * TILE_SIZE, 12);
+          octx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          octx.fillRect(0, padTop, r0.w * TILE_SIZE, 6);
+          lvl._hwStaticCanvas = off;
+          lvl._hwStaticKey = cacheKey;
         }
       }
 
-      // 2. Sunken 2.5D River/Chasm with cliff drop-offs, gradient, shadow & flowing ripples
+      if (lvl._hwStaticCanvas) {
+        ctx.drawImage(lvl._hwStaticCanvas, originPxX, originPxY);
+      }
+
+      // 2. Flowing water/lava/void ripples (single batched path stroke)
       const rx = riverLeft * TILE_SIZE;
       const rw = lvl.hookRiverX.length * TILE_SIZE;
       const ry = r0.y * TILE_SIZE;
       const rh = r0.h * TILE_SIZE;
+      const rippleStep = lowOrMobileGfx ? 46 : 34;
+      const flowY = (ts * 0.045) % rippleStep;
       ctx.save();
-      const grad = ctx.createLinearGradient(rx, ry, rx + rw, ry);
-      grad.addColorStop(0, riverColors[0]);
-      grad.addColorStop(0.5, riverColors[1]);
-      grad.addColorStop(1, riverColors[2]);
-      ctx.fillStyle = grad;
-      ctx.fillRect(rx, ry, rw, rh);
-
-      // 2.5D Cliff Bank Drop-off Walls + Water Shadows
-      ctx.fillStyle = bankColor;
-      ctx.fillRect(rx, ry, 7, rh);
-      ctx.fillRect(rx + rw - 7, ry, 7, rh);
-      ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
-      ctx.fillRect(rx + 7, ry, 10, rh);
-      ctx.fillRect(rx + rw - 17, ry, 10, rh);
-
-      // Flowing water/lava/void ripples
-      const flowY = (ts * 0.045) % 34;
       ctx.strokeStyle = rippleColor;
       ctx.lineWidth = 1.8;
-      for (let wy = ry + flowY; wy < ry + rh - 8; wy += 34) {
-        ctx.beginPath();
+      ctx.beginPath();
+      for (let wy = ry + flowY; wy < ry + rh - 8; wy += rippleStep) {
         ctx.moveTo(rx + 12, wy);
         ctx.quadraticCurveTo(rx + rw * 0.5, wy + 6, rx + rw - 12, wy);
-        ctx.stroke();
       }
-      // 2.5D Outer Stone Cliff Walls framing the top & bottom of the arena
-      ctx.fillStyle = bankColor;
-      ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE - 10, r0.w * TILE_SIZE, 10);
-      ctx.fillStyle = pillarSide;
-      ctx.fillRect(r0.x * TILE_SIZE, (r0.y + r0.h) * TILE_SIZE, r0.w * TILE_SIZE, 12);
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-      ctx.fillRect(r0.x * TILE_SIZE, r0.y * TILE_SIZE, r0.w * TILE_SIZE, 6);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -1017,9 +1041,12 @@ export function renderFrame(ts) {
       }
     }
 
-    // Center River Rune (spawned or being reeled in)
-    const activeRune = s.hookWarsRune || (s.hookWarsHooks || []).find((h) => h.latchedRune)?.latchedRune;
-    if (activeRune) {
+    // Center River Runes (spawned or being reeled in)
+    const renderRunes = [
+      ...(Array.isArray(s.hookWarsRunes) && s.hookWarsRunes.length ? s.hookWarsRunes : s.hookWarsRune ? [s.hookWarsRune] : []),
+      ...(s.hookWarsHooks || []).map((h) => h.latchedRune).filter(Boolean),
+    ];
+    for (const activeRune of renderRunes) {
       const rx = activeRune.x * TILE_SIZE;
       const ry = activeRune.y * TILE_SIZE - 4 + Math.sin(ts * 0.006) * 3;
       const rc = activeRune.color || "#38bdf8";
@@ -1091,10 +1118,12 @@ export function renderFrame(ts) {
           endX = hx;
           endY = hy;
 
-          if (s.hookWarsRune && Math.hypot(hx - s.hookWarsRune.x, hy - s.hookWarsRune.y) <= 0.85) {
+          const aimRunes = Array.isArray(s.hookWarsRunes) && s.hookWarsRunes.length ? s.hookWarsRunes : s.hookWarsRune ? [s.hookWarsRune] : [];
+          const hitRune = aimRunes.find((r) => Math.hypot(hx - r.x, hy - r.y) <= 0.85);
+          if (hitRune) {
             hitKind = "rune";
-            endX = s.hookWarsRune.x;
-            endY = s.hookWarsRune.y;
+            endX = hitRune.x;
+            endY = hitRune.y;
             break;
           }
           let hitCrate = false;
@@ -2617,10 +2646,66 @@ export function renderFrame(ts) {
 
   ctx.restore();
 
+  if (s.isHookWars && !s.pvpRoundEnded) {
+    const drawEdgePointer = (wx, wy, color, label) => {
+      const relX = wx * TILE_SIZE - Math.round(camera.x);
+      const relY = wy * TILE_SIZE - Math.round(camera.y);
+      const sx = (relX - viewW / 2) * zoom + viewW / 2;
+      const sy = (relY - viewH / 2) * zoom + viewH / 2;
+      const padX = 18;
+      const padTop = 58;
+      const padBot = 28;
+      if (sx >= padX && sx <= viewW - padX && sy >= padTop && sy <= viewH - padBot) return;
+      const cx = viewW / 2;
+      const cy = (padTop + viewH - padBot) / 2;
+      const ang = Math.atan2(sy - cy, sx - cx);
+      const px = Math.max(padX, Math.min(viewW - padX, sx));
+      const py = Math.max(padTop, Math.min(viewH - padBot, sy));
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "#090b10";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      if (label) {
+        ctx.font = "900 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const ty = py > viewH * 0.5 ? -13 : 13;
+        ctx.strokeStyle = "#090b10";
+        ctx.lineWidth = 3;
+        ctx.strokeText(label, 0, ty);
+        ctx.fillStyle = color;
+        ctx.fillText(label, 0, ty);
+      }
+      ctx.restore();
+    };
+    const opp = s.pvpOpponent;
+    if (opp && opp.hp > 0) {
+      const dist = Math.hypot(opp.x - s.player.x, opp.y - s.player.y);
+      drawEdgePointer(opp.x, opp.y, "#fb7185", `${dist.toFixed(1)}m`);
+    }
+    const ptrRunes = Array.isArray(s.hookWarsRunes) && s.hookWarsRunes.length ? s.hookWarsRunes : s.hookWarsRune ? [s.hookWarsRune] : [];
+    for (const r of ptrRunes) {
+      const shortName = String(r.name || "RUNE").split(" ")[0];
+      drawEdgePointer(r.x, r.y, r.color || "#38bdf8", shortName);
+    }
+  }
+
   if (pvpTheme) {
     ctx.save();
     ctx.fillStyle = pvpTheme.ambient;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, viewW, viewH);
     ctx.restore();
   }
 
@@ -2633,9 +2718,9 @@ export function renderFrame(ts) {
       const label = String(num);
       ctx.save();
       ctx.fillStyle = "rgba(6, 8, 15, 0.35)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, viewW, viewH);
       const pulse = 1 + Math.sin(ts * 0.02) * 0.08;
-      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.translate(viewW / 2, viewH / 2);
       ctx.scale(pulse, pulse);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -2661,8 +2746,8 @@ export function renderFrame(ts) {
   } else if (s.isPvp && s.pvpRoundEnded && s.pvpRoundBanner) {
     ctx.save();
     ctx.fillStyle = "rgba(6, 8, 15, 0.45)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.translate(viewW / 2, viewH / 2);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.strokeStyle = "#090b10";
@@ -2901,24 +2986,24 @@ export function renderFrame(ts) {
       const darkAlpha = Math.pow(1 - elapsedEntry / fadeDur, 1.5) * 0.78;
       ctx.save();
       const vig = ctx.createRadialGradient(
-        canvas.width * 0.5,
-        canvas.height * 0.5,
-        Math.max(20, (1 - darkAlpha) * canvas.height * 0.45),
-        canvas.width * 0.5,
-        canvas.height * 0.5,
-        Math.max(canvas.width, canvas.height) * 0.75
+        viewW * 0.5,
+        viewH * 0.5,
+        Math.max(20, (1 - darkAlpha) * viewH * 0.45),
+        viewW * 0.5,
+        viewH * 0.5,
+        Math.max(viewW, viewH) * 0.75
       );
       vig.addColorStop(0, `rgba(6, 8, 13, ${(darkAlpha * 0.35).toFixed(3)})`);
       vig.addColorStop(1, `rgba(6, 8, 13, ${darkAlpha.toFixed(3)})`);
       ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, viewW, viewH);
       ctx.restore();
     }
   }
   if ((s.screenFlash || 0) > 0.01) {
     ctx.save();
     ctx.fillStyle = `rgba(248, 244, 255, ${Math.min(0.95, s.screenFlash)})`;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, viewW, viewH);
     ctx.restore();
   }
   if (!renderMinimap._lastTs || ts - renderMinimap._lastTs >= 150) {

@@ -12,6 +12,8 @@ import {
   buildPvpArenaLevel,
   DEFAULT_PVP_SERVER_URL,
   getDefaultLanUrl,
+  getHookWarsCareerStats,
+  getHookWarsMatchHistory,
   getPvpMode,
   getSavedLanUrl,
   getSavedPvpServerUrl,
@@ -41,6 +43,17 @@ function escapeHtml(val) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function formatTimeAgo(ts) {
+  if (!ts) return "";
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return "Just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
 }
 
 export function openMultiplayerHubDialog() {
@@ -201,6 +214,9 @@ export function openPvpDialog(initialView = null, opts = {}) {
   const lanHostDesc = document.getElementById("pvp-lan-host-desc");
 
   const connPill = document.getElementById("pvp-conn-pill");
+  const hwCareerBar = document.getElementById("hw-career-bar");
+  const hwHistoryPanel = document.getElementById("hw-history-panel");
+  let hwHistoryOpen = false;
   const statusEl = document.getElementById("pvp-status-msg");
   const browserView = document.getElementById("pvp-browser-view");
   const roomView = document.getElementById("pvp-room-view");
@@ -271,7 +287,8 @@ export function openPvpDialog(initialView = null, opts = {}) {
   }
   if (roomHookTimeSelect) {
     roomHookTimeSelect.onchange = () => {
-      pvpNet.send({ type: "update_player", hookTimeLimitMin: Number(roomHookTimeSelect.value) || 2 });
+      const v = roomHookTimeSelect.value;
+      pvpNet.send({ type: "update_player", hookTimeLimitMin: v === "kills5" || v === "kills10" ? v : (Number(v) || 2) });
     };
   }
   if (roomHookMapSelect) {
@@ -292,6 +309,8 @@ export function openPvpDialog(initialView = null, opts = {}) {
   const refreshBtn = document.getElementById("btn-pvp-refresh");
   const windowFooterEl = document.getElementById("pvp-window-footer");
   const footerHintEl = document.getElementById("pvp-footer-hint");
+  const quickMatchBtn = document.getElementById("btn-pvp-quick-match");
+  const quickMatchLabel = document.getElementById("pvp-quick-match-label");
   const footerCtaBtn = document.getElementById("btn-pvp-footer-cta");
 
   const roomNetBadgeEl = document.getElementById("pvp-room-network-badge");
@@ -779,6 +798,63 @@ export function openPvpDialog(initialView = null, opts = {}) {
       ? pvpNet.room?.mode === "coop"
       : hubMode === "coop" || (activeView === "create" && roomModeSelect?.value === "coop");
     const showingHookHeader = inRoom ? pvpNet.room?.mode === "hookwars" : hubMode === "hookwars";
+    const renderHookHistoryPanel = () => {
+      if (!hwHistoryPanel) return;
+      hwHistoryPanel.hidden = !showingHookHeader || !hwHistoryOpen;
+      if (hwHistoryPanel.hidden) return;
+      const hist = getHookWarsMatchHistory();
+      if (!hist.length) {
+        hwHistoryPanel.innerHTML =
+          `<div class="hw-hist-empty">No Online/LAN Hook Wars matches yet (AI bot matches are not counted).</div>`;
+        return;
+      }
+      hwHistoryPanel.innerHTML = hist
+        .map((m) => {
+          const badgeCls = m.result === "W" ? "w" : m.result === "D" ? "d" : "l";
+          const label = m.result === "W" ? "WIN" : m.result === "D" ? "DRAW" : "LOSS";
+          const clashPart = m.clashes > 0 ? `<span>⚔ ${m.clashes}</span>` : "";
+          return `<div class="hw-hist-row">
+            <span class="hw-hist-badge ${badgeCls}">${label}</span>
+            <span class="hw-hist-score"><strong>${m.myScore} - ${m.oppScore}</strong> vs ${escapeHtml(m.oppName)}</span>
+            <span class="hw-hist-meta"><span>🎯 ${m.accPct}%</span>${clashPart}<span>${escapeHtml(m.arena)}</span><span>${formatTimeAgo(m.playedAt)}</span></span>
+          </div>`;
+        })
+        .join("");
+    };
+    if (hwCareerBar) {
+      hwCareerBar.hidden = !showingHookHeader;
+      if (!showingHookHeader) {
+        hwHistoryOpen = false;
+        if (hwHistoryPanel) hwHistoryPanel.hidden = true;
+      } else {
+        const st = getHookWarsCareerStats();
+        const hist = getHookWarsMatchHistory();
+        const accPct = st.hooksThrown > 0 ? Math.min(100, Math.round((st.hooksLanded / st.hooksThrown) * 100)) : 0;
+        const winChip = `${st.bestWinStreak}W${st.curWinStreak >= 2 ? ` · 🔥${st.curWinStreak}` : ""}`;
+        hwCareerBar.innerHTML =
+          `<div class="hw-career-head">` +
+          `<span class="hw-career-title">🪝 PVP CAREER</span>` +
+          `<button type="button" id="btn-hw-history" class="hw-history-toggle${hwHistoryOpen ? " active" : ""}" aria-expanded="${hwHistoryOpen}">📜 History (${hist.length})</button>` +
+          `</div>` +
+          `<div class="hw-career-grid">` +
+          `<div class="hw-career-stat"><span>ACCURACY</span><strong>${accPct}%</strong></div>` +
+          `<div class="hw-career-stat"><span>HOOKS LANDED</span><strong>${st.hooksLanded}</strong></div>` +
+          `<div class="hw-career-stat"><span>CLASHES</span><strong>${st.clashes}</strong></div>` +
+          `<div class="hw-career-stat"><span>BEST STREAK</span><strong>${winChip}</strong></div>` +
+          `<div class="hw-career-stat hw-career-stat-wide"><span>RECORD (W - L)</span><strong>${st.wins}W - ${st.losses}L</strong></div>` +
+          `</div>`;
+        const histBtn = hwCareerBar.querySelector("#btn-hw-history");
+        if (histBtn) {
+          histBtn.onclick = () => {
+            hwHistoryOpen = !hwHistoryOpen;
+            histBtn.classList.toggle("active", hwHistoryOpen);
+            histBtn.setAttribute("aria-expanded", String(hwHistoryOpen));
+            renderHookHistoryPanel();
+          };
+        }
+        renderHookHistoryPanel();
+      }
+    }
     if (dialogEyebrowEl) {
       dialogEyebrowEl.textContent = isSoloMode && !inRoom
         ? "Offline Sparring"
@@ -864,7 +940,11 @@ export function openPvpDialog(initialView = null, opts = {}) {
     if (connShell) connShell.hidden = inRoom || hubMode === "solo";
     if (browserView) browserView.hidden = inRoom;
     if (roomView) roomView.hidden = !inRoom;
-    if (windowFooterEl) windowFooterEl.hidden = inRoom;
+    const sideActionsEl = document.getElementById("pvp-side-actions");
+    const sideSoloRowEl = document.getElementById("pvp-side-solo-row");
+    if (sideActionsEl) sideActionsEl.hidden = inRoom || isSoloMode;
+    if (sideSoloRowEl) sideSoloRowEl.hidden = hubMode !== "hookwars" && hubMode !== "coop";
+    if (windowFooterEl) windowFooterEl.hidden = inRoom || activeView === "join";
 
     const isJoinView = activeView === "join";
     const isCreateView = activeView === "create";
@@ -896,6 +976,19 @@ export function openPvpDialog(initialView = null, opts = {}) {
       if (coopBotBtn) coopBotBtn.hidden = hubMode !== "coop";
       const hookBotBtn = document.getElementById("btn-pvp-start-hook-bot");
       if (hookBotBtn) hookBotBtn.hidden = hubMode !== "hookwars";
+      if (quickMatchBtn) {
+        quickMatchBtn.hidden = isSoloView;
+        quickMatchBtn.disabled = !pvpNet.connected;
+        quickMatchBtn.classList.toggle("searching", Boolean(pvpNet.quickMatching));
+        if (quickMatchLabel) {
+          quickMatchLabel.textContent = pvpNet.quickMatching ? "Searching... (Cancel)" : "Quick Match";
+        }
+      }
+      if (statusEl && pvpNet.quickMatching) {
+        statusEl.hidden = false;
+        statusEl.textContent = "Searching for an opponent... match will auto-start when paired.";
+        statusEl.className = "pvp-status-msg waking";
+      }
       const setFooterCta = (icon, label, disabled) => {
         if (ctaIconEl) ctaIconEl.textContent = icon;
         if (ctaLabelEl) ctaLabelEl.textContent = label;
@@ -926,13 +1019,15 @@ export function openPvpDialog(initialView = null, opts = {}) {
         const isCoopHub = hubMode === "coop";
         const isHookHub = hubMode === "hookwars";
         if (footerHintEl) {
-          footerHintEl.textContent = pvpNet.connected
-            ? isHookHub
-              ? "Select a Hook Wars room above to join, or host your own match."
-              : isCoopHub
-                ? "Select a Co-op Raid above to join an ally, or host your own boss raid."
-                : "Select a room above to join, or host your own match."
-            : "Connect to a server above to browse or host lobbies.";
+          footerHintEl.textContent = pvpNet.quickMatching
+            ? "Searching for a Quick Match opponent... (auto-starts when found)"
+            : pvpNet.connected
+              ? isHookHub
+                ? "Select a Hook Wars room above to join, or host your own match."
+                : isCoopHub
+                  ? "Select a Co-op Raid above to join an ally, or host your own boss raid."
+                  : "Select a room above to join, or host your own match."
+              : "Connect to a server above to browse or host lobbies.";
         }
         setFooterCta(
           isHookHub ? "🪝" : isCoopHub ? "🛡️" : "➕",
@@ -978,8 +1073,8 @@ export function openPvpDialog(initialView = null, opts = {}) {
         const isCoopHub = hubMode === "coop";
         lobbyListEl.innerHTML = `
           <div class="pvp-empty-state">
-            <strong>${searchQ ? "No matching lobbies found" : isCoopHub ? "No open Co-op Raids found" : "No open lobbies found"}</strong>
-            <p>${searchQ ? "Try clearing your filter or create your own room." : isCoopHub ? "Create a Co-op Boss Raid and invite an ally, or hit Refresh to check again." : "Create a room and invite a friend, or hit Refresh to check again."}</p>
+            <strong>${searchQ ? "No matching lobbies found" : isCoopHub ? "No open Co-op Raids yet" : "No open rooms right now"}</strong>
+            <p>${searchQ ? "Try clearing your search filter or host your own room." : isCoopHub ? "Use Quick Match on the left, create a Co-op Raid, or hit Refresh." : "Use Quick Match on the left, switch to Create Lobby above, or hit Refresh."}</p>
             <button type="button" id="btn-pvp-empty-create" class="btn btn-primary btn-sm">${isCoopHub ? "+ Create Co-op Raid" : "+ Create Lobby"}</button>
           </div>`;
         lobbyListEl.querySelector("#btn-pvp-empty-create")?.addEventListener("click", () => {
@@ -1413,7 +1508,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       dlg.close("hook_bot");
       startSoloHookWarsMatch({
         heroName: fighterName,
-        hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
+        hookTimeLimitMin: hookTimeSelect?.value === "kills5" || hookTimeSelect?.value === "kills10" ? hookTimeSelect.value : (Number(hookTimeSelect?.value) || 2),
         hookMapId: hookMapSelect?.value || "random",
         difficulty: document.getElementById("pvp-footer-bot-difficulty")?.value || "hard",
       });
@@ -1438,6 +1533,28 @@ export function openPvpDialog(initialView = null, opts = {}) {
     };
   }
 
+  if (quickMatchBtn) {
+    quickMatchBtn.onclick = () => {
+      if (pvpNet.quickMatching) {
+        pvpNet.cancelQuickMatch();
+        return;
+      }
+      const fighterName = requireFighterName();
+      if (!fighterName) return;
+      pvpNet.lastError = "";
+      pvpNet.quickMatch({
+        mode: hubMode === "hookwars" ? "hookwars" : hubMode === "coop" ? "coop" : "pvp",
+        coopBossId: coopBossSelect?.value || "gauntlet",
+        hookTimeLimitMin: hookTimeSelect?.value === "kills5" || hookTimeSelect?.value === "kills10" ? hookTimeSelect.value : (Number(hookTimeSelect?.value) || 2),
+        hookMapId: hookMapSelect?.value || "river",
+        mapId: selectedMapId,
+        heroName: fighterName,
+        heroClass: pvpHeroClass,
+        appVersion: GAME_VERSION,
+        loadout: pvpLoadout,
+      });
+    };
+  }
   if (footerCtaBtn) {
     footerCtaBtn.onclick = () => {
       if (activeView === "solo") {
@@ -1464,6 +1581,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       const modeChanged = activeMode !== "network";
       activeMode = "network";
       setPvpMode("network");
+      if (pvpNet.quickMatching) pvpNet.cancelQuickMatch();
       syncModeAndLanHostUI();
       if (modeChanged || !pvpNet.connected) {
         if (modeChanged) pvpNet.disconnect();
@@ -1484,6 +1602,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       const modeChanged = activeMode !== "lan";
       activeMode = "lan";
       setPvpMode("lan");
+      if (pvpNet.quickMatching) pvpNet.cancelQuickMatch();
       syncModeAndLanHostUI();
       if (modeChanged) {
         pvpNet.disconnect();
@@ -1613,7 +1732,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
       name: roomName,
       mode: hubMode === "hookwars" ? "hookwars" : roomModeSelect?.value === "coop" ? "coop" : "pvp",
       coopBossId: coopBossSelect?.value || "gauntlet",
-      hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
+      hookTimeLimitMin: hookTimeSelect?.value === "kills5" || hookTimeSelect?.value === "kills10" ? hookTimeSelect.value : (Number(hookTimeSelect?.value) || 2),
       hookMapId: hookMapSelect?.value || "river",
       password: roomPassInput?.value || "",
       mapId: selectedMapId,
@@ -1714,6 +1833,9 @@ export function openPvpDialog(initialView = null, opts = {}) {
     if (previewRafId) {
       cancelAnimationFrame(previewRafId);
       previewRafId = 0;
+    }
+    if (!keepRoomOnClose && pvpNet.quickMatching) {
+      pvpNet.cancelQuickMatch();
     }
     if (!keepRoomOnClose && !runtime.state?.isPvp && pvpNet.connected && pvpNet.room) {
       pvpNet.send({ type: "leave_lobby" });
