@@ -696,6 +696,7 @@ function setupControls() {
 
     let pendingApkUrl = "https://github.com/HermeTabigne0226/chronicles-of-the-shattered-crown-v2/releases/download/latest-apk/Chronicles-of-the-Shattered-Crown.apk";
     let pendingWebReload = false;
+    let hasDownloadedApk = false;
 
     window.__onApkUpdateEvent = (ev) => {
       if (!ev || !updDlg) return;
@@ -703,14 +704,18 @@ function setupControls() {
       if (progFill && typeof ev.pct === "number") progFill.style.width = `${ev.pct}%`;
       if (statusEl && ev.message) statusEl.textContent = ev.message;
       if (ev.state === "downloading") {
+        hasDownloadedApk = false;
         if (dlBtn) { dlBtn.disabled = true; dlBtn.textContent = `Downloading ${ev.pct || 0}%...`; }
       } else if (ev.state === "need_permission") {
+        hasDownloadedApk = false;
         if (dlBtn) { dlBtn.disabled = false; dlBtn.hidden = false; dlBtn.textContent = "Download & Update"; }
       } else if (ev.state === "ready_install") {
-        if (dlBtn) dlBtn.hidden = true;
+        hasDownloadedApk = true;
+        if (dlBtn) { dlBtn.hidden = false; dlBtn.disabled = false; dlBtn.textContent = "Open Installer"; }
         if (restartBtn) restartBtn.hidden = false;
       } else if (ev.state === "error") {
-        if (dlBtn) { dlBtn.disabled = false; dlBtn.textContent = "Retry Download"; }
+        hasDownloadedApk = false;
+        if (dlBtn) { dlBtn.hidden = false; dlBtn.disabled = false; dlBtn.textContent = "Retry Download"; }
       }
     };
 
@@ -728,12 +733,18 @@ function setupControls() {
 
     if (dlBtn) {
       dlBtn.onclick = async () => {
+        if (hasDownloadedApk && window.AndroidApp?.installDownloadedUpdate) {
+          window.AndroidApp.installDownloadedUpdate();
+          return;
+        }
         if (window.AndroidApp?.downloadAndInstallUpdate) {
+          hasDownloadedApk = false;
           dlBtn.disabled = true;
           dlBtn.textContent = "Starting Download...";
           if (progWrap) progWrap.hidden = false;
           if (progFill) progFill.style.width = "0%";
-          window.AndroidApp.downloadAndInstallUpdate(pendingApkUrl);
+          const bustUrl = `${pendingApkUrl}${pendingApkUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
+          window.AndroidApp.downloadAndInstallUpdate(bustUrl);
           return;
         }
         if (pendingWebReload) {
@@ -763,6 +774,7 @@ function setupControls() {
       } catch {}
 
       pendingWebReload = false;
+      hasDownloadedApk = false;
       if (curVerEl) curVerEl.textContent = installedVer;
       if (latestBadgeEl) latestBadgeEl.textContent = "Checking...";
       if (statusEl) statusEl.textContent = "Checking GitHub for the latest release...";

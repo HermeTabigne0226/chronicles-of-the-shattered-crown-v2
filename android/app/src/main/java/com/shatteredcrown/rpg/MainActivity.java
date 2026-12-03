@@ -31,6 +31,8 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private LocalPvpServer localPvpServer;
+    private File pendingInstallApk = null;
+    private boolean awaitingInstallPermission = false;
 
     private static void deleteDirSafe(File dir) {
         if (dir == null || !dir.exists()) return;
@@ -198,6 +200,14 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @JavascriptInterface
+                public void installDownloadedUpdate() {
+                    File target = pendingInstallApk != null
+                        ? pendingInstallApk
+                        : new File(new File(getCacheDir(), "updates"), "Chronicles-of-the-Shattered-Crown.apk");
+                    launchApkInstaller(target);
+                }
+
+                @JavascriptInterface
                 public void downloadAndInstallUpdate(String apkUrl) {
                     if (apkUrl == null || apkUrl.trim().isEmpty()) return;
                     new Thread(() -> {
@@ -266,24 +276,7 @@ public class MainActivity extends BridgeActivity {
                                 return;
                             }
 
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
-                                emitUpdateJs("need_permission", 100, "Allow 'Install unknown apps' in Android settings, then tap Download & Update again.");
-                                runOnUiThread(() -> {
-                                    try {
-                                        Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
-                                        permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                        startActivity(permIntent);
-                                    } catch (Exception ignored) {}
-                                });
-                                return;
-                            }
-
-                            Uri apkUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", outFile);
-                            Intent installIntent = new Intent(Intent.ACTION_VIEW);
-                            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-                            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                            emitUpdateJs("ready_install", 100, "Installer opened! Tap Update, then tap Open / Restart Game.");
-                            runOnUiThread(() -> startActivity(installIntent));
+                            launchApkInstaller(outFile);
                         } catch (Exception e) {
                             emitUpdateJs("error", 0, e.getMessage() != null ? e.getMessage() : "Update download failed.");
                         }
@@ -292,6 +285,61 @@ public class MainActivity extends BridgeActivity {
             }, "AndroidApp");
         }
         enableImmersiveFullscreen();
+    }
+
+    private void launchApkInstaller(File apkFile) {
+        if (apkFile == null || !apkFile.exists() || apkFile.length() < 500000L) {
+            emitUpdateJs("error", 0, "Update APK file missing. Tap Download & Update to download again.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile;
+            awaitingInstallPermission = true;
+            emitUpdateJs("need_permission", 100, "Allow 'Install unknown apps' in Android settings — the installer will open automatically when you return.");
+            runOnUiThread(() -> {
+                try {
+                    Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                    permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(permIntent);
+                } catch (Exception ex) {
+                    emitUpdateJs("error", 100, "Open Settings -> Install unknown apps for this game, then tap Open Installer.");
+                }
+            });
+            return;
+        }
+        awaitingInstallPermission = false;
+        pendingInstallApk = apkFile;
+        runOnUiThread(() -> {
+            try {
+                Uri apkUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", apkFile);
+                try {
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(viewIntent);
+                    emitUpdateJs("ready_install", 100, "Installer opened! Tap Update / Install, then tap Open.");
+                } catch (Exception primaryEx) {
+                    Intent installPkgIntent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+                    installPkgIntent.setData(apkUri);
+                    installPkgIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    installPkgIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+                    startActivity(installPkgIntent);
+                    emitUpdateJs("ready_install", 100, "Installer opened! Tap Update / Install, then tap Open.");
+                }
+            } catch (Exception ex) {
+                emitUpdateJs("error", 100, "Could not open Android installer: " + (ex.getMessage() != null ? ex.getMessage() : "Unknown error"));
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (awaitingInstallPermission && pendingInstallApk != null && pendingInstallApk.exists()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls()) {
+                launchApkInstaller(pendingInstallApk);
+            }
+        }
     }
 
     private void emitUpdateJs(String state, int pct, String message) {

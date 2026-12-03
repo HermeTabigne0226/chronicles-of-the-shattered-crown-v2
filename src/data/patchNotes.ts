@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0.2";
+export const GAME_VERSION = "v.1.5.0.3";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,15 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.3",
+    title: "Mobile Hook Wars Hold-to-Aim Controls & Android Auto-Installer Fix",
+    notes: [
+      "Mobile Hook Wars Overhaul: Removed the mobile attack wheel and extra skill buttons in Hook Wars — now only Hook and Dash appear on the right.",
+      "Hold-to-Aim & Landing Indicator: Hold and drag the Hook button to aim 360° with a live skillshot corridor and pulsing landing highlight reticle (with enemy lock-on, rune lock-on, crate block, Twin Hook V-spread, and Void Rift bounce previews), then release to cast.",
+      "Android APK Auto-Installer Fix: Hardened in-app APK package installer launch with foreground Activity intent + fallback, automatic install resume after granting 'Install unknown apps', an 'Open Installer' retry button, and cache-busted APK downloads.",
+    ],
+  },
   {
     version: "v.1.5.0.2",
     title: "Hook Wars Map Pack (3 Arenas) & 6-Rune Pack",
