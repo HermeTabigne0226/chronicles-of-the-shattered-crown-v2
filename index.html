@@ -245,7 +245,7 @@
 
       <div class="menu-meta-pills">
         <span id="menu-records-strip" class="menu-records-strip">Floor 1 · 0 Shards</span>
-        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.4</span>
+        <span id="menu-version-badge" class="menu-version-badge">v.1.5.0.5</span>
       </div>
 
       <p class="story-lead menu-exit-status" aria-live="polite"></p>
@@ -515,6 +515,75 @@
                 <div id="pvp-hud-p2-skills" class="pvp-sf-skills"></div>
               </div>
             </div>
+          </div>
+          <!-- Dedicated Hook Wars Arena HUD -->
+          <div id="hookwars-hud" class="hookwars-hud" hidden>
+            <div class="hw-side p1" id="hw-p1-side">
+              <div class="hw-head">
+                <strong id="hw-p1-name">Player 1</strong>
+                <span id="hw-p1-tag" class="hw-tag">YOU</span>
+                <span id="hw-p1-streak" class="hw-streak" hidden></span>
+              </div>
+              <div class="hw-hp-track">
+                <span class="hw-hp-midline" aria-hidden="true"></span>
+                <div id="hw-p1-hp-fill" class="hw-hp-fill" style="width:100%"></div>
+                <span id="hw-p1-hp-text" class="hw-hp-text">1000 / 1000</span>
+                <span id="hw-p1-hit-state" class="hw-hit-state">2 HITS</span>
+              </div>
+              <div class="hw-subrow" id="hw-p1-subrow">
+                <span id="hw-p1-hook-cd" class="hw-pill ready">HOOK READY</span>
+                <span id="hw-p1-dash-cd" class="hw-pill ready">DASH READY</span>
+                <span id="hw-p1-acc" class="hw-pill acc" hidden>0% ACC</span>
+                <span id="hw-p1-buff" class="hw-pill buff" hidden>
+                  <img id="hw-p1-buff-img" src="" alt="" />
+                  <span id="hw-p1-buff-text"></span>
+                </span>
+              </div>
+            </div>
+
+            <div class="hw-center">
+              <div id="hw-arena-name" class="hw-arena-name">EMERALD RIVER GORGE</div>
+              <div class="hw-score-row">
+                <span id="hw-score-0" class="hw-score p1">0</span>
+                <span class="hw-score-sep" aria-hidden="true">⚔</span>
+                <span id="hw-score-1" class="hw-score p2">0</span>
+              </div>
+              <div id="hw-timer" class="hw-timer">02:00</div>
+              <div id="hw-river-rune" class="hw-river-rune">
+                <img id="hw-river-rune-img" src="" alt="" hidden />
+                <span id="hw-river-rune-text">RUNE IN 10s</span>
+              </div>
+            </div>
+
+            <div class="hw-side p2" id="hw-p2-side">
+              <div class="hw-head">
+                <strong id="hw-p2-name">Player 2</strong>
+                <span id="hw-p2-tag" class="hw-tag">RIVAL</span>
+                <span id="hw-p2-streak" class="hw-streak" hidden></span>
+              </div>
+              <div class="hw-hp-track">
+                <span class="hw-hp-midline" aria-hidden="true"></span>
+                <div id="hw-p2-hp-fill" class="hw-hp-fill" style="width:100%"></div>
+                <span id="hw-p2-hp-text" class="hw-hp-text">1000 / 1000</span>
+                <span id="hw-p2-hit-state" class="hw-hit-state">2 HITS</span>
+              </div>
+              <div class="hw-subrow" id="hw-p2-subrow">
+                <span id="hw-p2-hook-cd" class="hw-pill ready">READY</span>
+                <span id="hw-p2-dash-cd" class="hw-pill ready" hidden>DASH READY</span>
+                <span id="hw-p2-acc" class="hw-pill acc" hidden>0% ACC</span>
+                <span id="hw-p2-buff" class="hw-pill buff" hidden>
+                  <img id="hw-p2-buff-img" src="" alt="" />
+                  <span id="hw-p2-buff-text"></span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <!-- Hook Wars Hit / 1-Shot Feedback Overlays -->
+          <div id="hw-screen-flash" class="hw-screen-flash" hidden aria-hidden="true"></div>
+          <div id="hw-hit-banner" class="hw-hit-banner" hidden aria-live="assertive">
+            <span id="hw-hit-badge" class="hw-hit-badge"></span>
+            <strong id="hw-hit-title" class="hw-hit-title"></strong>
+            <span id="hw-hit-detail" class="hw-hit-detail"></span>
           </div>
           <!-- Skill Tester Sandbox Bar -->
           <div id="pvp-sandbox-bar" class="pvp-sandbox-bar" hidden>
@@ -1760,6 +1829,7 @@
                   <div class="pvp-field">
                     <label for="pvp-bot-difficulty">AI Difficulty</label>
                     <select id="pvp-bot-difficulty" class="pvp-solo-select">
+                      <option value="easy">Easy (Casual)</option>
                       <option value="normal">Normal (Warmup)</option>
                       <option value="hard" selected>Hard (Tactical)</option>
                       <option value="nightmare">Nightmare (Relentless)</option>
@@ -1872,6 +1942,15 @@
       <div id="pvp-window-footer" class="pvp-window-footer">
         <div id="pvp-footer-hint" class="pvp-footer-hint">Select a room above to join, or host your own match.</div>
         <div class="pvp-footer-actions">
+          <label id="pvp-footer-bot-diff-wrap" class="pvp-footer-bot-diff" hidden>
+            <span>AI</span>
+            <select id="pvp-footer-bot-difficulty" class="pvp-solo-select" aria-label="AI Bot Difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal">Normal</option>
+              <option value="hard" selected>Hard</option>
+              <option value="nightmare">Nightmare</option>
+            </select>
+          </label>
           <button type="button" id="btn-pvp-start-hook-bot" class="btn btn-secondary" hidden>
             <span aria-hidden="true">🤖</span>
             <span>Solo vs Hook Bot</span>
@@ -2141,7 +2220,7 @@
         <div class="setting-row">
           <div>
             <strong>Installed Version</strong>
-            <span id="update-current-ver">v.1.5.0.4</span>
+            <span id="update-current-ver">v.1.5.0.5</span>
           </div>
           <span id="update-latest-badge" class="menu-version-badge" style="position:static">Checking...</span>
         </div>

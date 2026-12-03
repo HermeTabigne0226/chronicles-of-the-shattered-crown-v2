@@ -882,6 +882,8 @@ export const pvpHooks = {
   openLoadoutDialog: null,
   onLobbyStateChange: null,
   startBossMatch: null,
+  triggerHookWarsCallout: null,
+  clearHookWarsCallout: null,
 };
 
 let pvpEndCountdownTimer = null;
@@ -890,6 +892,8 @@ let pvpRoundLostRetryTimer = null;
 let pvpBgHeartbeatTimer = null;
 let pvpBotNextRoundTimer = null;
 let lastBotMatchConfig = null;
+let lastHookBotConfig = null;
+let lastCoopBotConfig = null;
 let lastPvpMatchStats = { damageDealt: 0, healingDone: 0, critsLanded: 0, hitsLanded: 0, skillsHit: 0 };
 
 function clearPvpBotRoundTimer() {
@@ -1018,6 +1022,9 @@ export function returnToPvpLobbyFromMatch({ leaveRoom = false, openLobby = true 
   document.body.classList.remove("pvp-active", "hookwars-active");
   const sfHud = document.getElementById("pvp-sf-hud");
   if (sfHud) sfHud.hidden = true;
+  const hwHud = document.getElementById("hookwars-hud");
+  if (hwHud) hwHud.hidden = true;
+  pvpHooks.clearHookWarsCallout?.();
   const coopHud = document.getElementById("coop-raid-hud");
   if (coopHud) coopHud.hidden = true;
   const sbBar = document.getElementById("pvp-sandbox-bar");
@@ -1850,7 +1857,7 @@ export function startSoloPvpBotMatch({
     ? [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)]
     : pickRandomClassLoadout(resolvedBotClass);
   const safeMapId = Number.isInteger(Number(mapId)) ? Math.max(0, Math.min(PVP_MAPS.length - 1, Number(mapId))) : 0;
-  const safeDiff = ["normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+  const safeDiff = ["easy", "normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
 
   lastBotMatchConfig = {
     heroName: (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Challenger"),
@@ -1903,6 +1910,7 @@ export function startSoloCoopBotRaid({
   heroClass = "mage",
   loadout = null,
   coopBossId = "gauntlet",
+  difficulty = "hard",
 } = {}) {
   const validHeroes = ["mage", "gilded", "ranger", "reaver"];
   const myClass = validHeroes.includes(heroClass) ? heroClass : "mage";
@@ -1921,27 +1929,39 @@ export function startSoloCoopBotRaid({
   const safeBossId = ["gauntlet", "royal_goblin", "foundry_executioner", "void_king", "mirror_self"].includes(coopBossId)
     ? coopBossId
     : "gauntlet";
+  const safeDiff = ["easy", "normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+  const diffLabel = safeDiff[0].toUpperCase() + safeDiff.slice(1);
+  const safeHeroName = (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Hero");
+
+  lastCoopBotConfig = {
+    heroName: safeHeroName,
+    heroClass: myClass,
+    loadout: myLoadout,
+    coopBossId: safeBossId,
+    difficulty: safeDiff,
+  };
 
   const room = {
     id: "solo_coop_bot",
-    name: "Solo + AI Ally Raid",
+    name: `Solo + AI Ally Raid (${safeDiff.toUpperCase()})`,
     mode: "coop",
     coopBossId: safeBossId,
     mapId: 0,
     round: 1,
     scores: [0, 0],
     isBotMatch: true,
+    botDifficulty: safeDiff,
     players: [
       {
         slot: 0,
-        heroName: (heroName || "").trim() || (HERO_CLASSES[myClass]?.name || "Hero"),
+        heroName: safeHeroName,
         heroClass: myClass,
         loadout: myLoadout,
         ready: true,
       },
       {
         slot: 1,
-        heroName: allyNames[allyClass] || "AI Ally",
+        heroName: `${allyNames[allyClass] || "AI Ally"} (${diffLabel})`,
         heroClass: allyClass,
         loadout: allyLoadout,
         ready: true,
@@ -1952,15 +1972,26 @@ export function startSoloCoopBotRaid({
   startPvpMatchSession(room, 0);
 }
 
-export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMapId = "random" } = {}) {
+export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMapId = "random", difficulty = "hard" } = {}) {
   const safeMin = Math.max(1, Math.min(5, Math.round(Number(hookTimeLimitMin) || 2)));
   const isRandom = !hookMapId || hookMapId === "random";
   const safeMap = isRandom
     ? HOOK_WARS_MAPS[Math.floor(Math.random() * HOOK_WARS_MAPS.length)].id
     : (HOOK_WARS_MAPS.some((m) => m.id === hookMapId) ? hookMapId : "river");
+  const safeDiff = ["easy", "normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+  const diffLabel = safeDiff[0].toUpperCase() + safeDiff.slice(1);
+  const safeHeroName = (heroName || "").trim() || "Hooker";
+
+  lastHookBotConfig = {
+    heroName: safeHeroName,
+    hookTimeLimitMin: safeMin,
+    hookMapId: isRandom ? "random" : safeMap,
+    difficulty: safeDiff,
+  };
+
   const room = {
     id: "solo_hook_wars",
-    name: "Hook Wars vs AI Butcher",
+    name: `Hook Wars vs AI Butcher (${safeDiff.toUpperCase()})`,
     mode: "hookwars",
     hookTimeLimitMin: safeMin,
     hookMapId: safeMap,
@@ -1969,17 +2000,18 @@ export function startSoloHookWarsMatch({ heroName, hookTimeLimitMin = 2, hookMap
     round: 1,
     scores: [0, 0],
     isBotMatch: true,
+    botDifficulty: safeDiff,
     players: [
       {
         slot: 0,
-        heroName: (heroName || "").trim() || "Hooker",
+        heroName: safeHeroName,
         heroClass: "reaver",
         loadout: [...(CLASS_DEFAULT_LOADOUTS.reaver || DEFAULT_LOADOUT)],
         ready: true,
       },
       {
         slot: 1,
-        heroName: "AI Butcher",
+        heroName: `AI Butcher (${diffLabel})`,
         heroClass: "reaver",
         loadout: [...(CLASS_DEFAULT_LOADOUTS.reaver || DEFAULT_LOADOUT)],
         ready: true,
@@ -2011,7 +2043,7 @@ export function startPvpSandboxMatch({
     ? [...(CLASS_DEFAULT_LOADOUTS[resolvedBotClass] || DEFAULT_LOADOUT)]
     : pickRandomClassLoadout(resolvedBotClass);
   const safeMapId = Number.isInteger(Number(mapId)) ? Math.max(0, Math.min(PVP_MAPS.length - 1, Number(mapId))) : 0;
-  const safeDiff = ["normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
+  const safeDiff = ["easy", "normal", "hard", "nightmare"].includes(difficulty) ? difficulty : "hard";
 
   const room = {
     id: "solo_sandbox",
@@ -2199,6 +2231,7 @@ export function startPvpMatchSession(room, mySlot) {
   closeModalIfOpen("end-dialog", "match_start");
   const matchOverlay = document.getElementById("pvp-match-overlay");
   if (matchOverlay) matchOverlay.hidden = true;
+  pvpHooks.clearHookWarsCallout?.();
   setupPvpMatchEntities(room, mySlot, false);
   startPvpBgHeartbeat();
   const st = runtime.state;
@@ -2242,6 +2275,7 @@ export function startPvpRound(room, mySlot) {
   closeModalIfOpen("end-dialog", "next_round");
   const matchOverlay = document.getElementById("pvp-match-overlay");
   if (matchOverlay) matchOverlay.hidden = true;
+  pvpHooks.clearHookWarsCallout?.();
   const sfHud = document.getElementById("pvp-sf-hud");
   if (sfHud) {
     delete sfHud.dataset.p1Sig;
@@ -3079,9 +3113,11 @@ function updatePvpBotAI(dt) {
   const diffKey = s.pvpBotDifficulty || "hard";
   const cfg = diffKey === "nightmare"
     ? { dmgMult: 1.15, cdMult: 0.8, speedMult: 1.08 }
-    : diffKey === "normal"
-      ? { dmgMult: 0.78, cdMult: 1.28, speedMult: 0.9 }
-      : { dmgMult: 0.96, cdMult: 1.0, speedMult: 1.0 };
+    : diffKey === "easy"
+      ? { dmgMult: 0.58, cdMult: 1.6, speedMult: 0.8 }
+      : diffKey === "normal"
+        ? { dmgMult: 0.78, cdMult: 1.28, speedMult: 0.9 }
+        : { dmgMult: 0.96, cdMult: 1.0, speedMult: 1.0 };
 
   ai.atkCd = Math.max(0, ai.atkCd - dt);
   ai.skillCd = Math.max(0, ai.skillCd - dt);
@@ -3740,15 +3776,6 @@ function updatePvpArenaHazards(dt) {
         spawnBurst(p.x, p.y, d.color, 4, 0.6);
         addFloat(p.x, p.y - 0.25, `-${dmg}`, d.color);
       }
-    }
-  }
-  if (clearLocalHooks || clearOppHooks) {
-    s.hookWarsHooks = (s.hookWarsHooks || []).filter(
-      (hk) => !(clearLocalHooks && hk.owner === "local") && !(clearOppHooks && hk.owner === "opp")
-    );
-    if (clearLocalHooks) {
-      s.hookWarsInFlight = false;
-      s.hookWarsCd = 0;
     }
   }
 }
@@ -4470,11 +4497,21 @@ function showPvpMatchOverlay({ isWin, eyebrow, title, summary, statsHtml = "", i
   if (statsEl) statsEl.innerHTML = statsHtml || "";
 
   if (rematchBtn) {
-    const canRematch = isBotMatch ? Boolean(lastBotMatchConfig) : Boolean(pvpNet.connected);
+    const canRematch = isBotMatch
+      ? Boolean(
+          (runtime.state?.isHookWarsBot && lastHookBotConfig) ||
+          (runtime.state?.isCoopBotRaid && lastCoopBotConfig) ||
+          lastBotMatchConfig
+        )
+      : Boolean(pvpNet.connected);
     rematchBtn.hidden = !canRematch;
     rematchBtn.textContent = isBotMatch ? "Instant Rematch" : "Rematch in Lobby";
     rematchBtn.onclick = () => {
-      if (isBotMatch && lastBotMatchConfig) {
+      if (isBotMatch && runtime.state?.isHookWarsBot && lastHookBotConfig) {
+        startSoloHookWarsMatch(lastHookBotConfig);
+      } else if (isBotMatch && runtime.state?.isCoopBotRaid && lastCoopBotConfig) {
+        startSoloCoopBotRaid(lastCoopBotConfig);
+      } else if (isBotMatch && lastBotMatchConfig) {
         startSoloPvpBotMatch(lastBotMatchConfig);
       } else {
         returnToPvpLobbyFromMatch({ leaveRoom: false, openLobby: true });
@@ -4721,7 +4758,15 @@ function updateCoopAllyBotAI(dt) {
   opp.botSkillCd = Math.max(0, (opp.botSkillCd || 0) - dt);
 
   const boss = getActiveCoopBoss(s);
-  const spd = opp.heroClass === "ranger" ? 3.85 : opp.heroClass === "reaver" ? 3.7 : 3.5;
+  const diffKey = s.pvpBotDifficulty || "hard";
+  const allyCfg = diffKey === "nightmare"
+    ? { dmgMult: 1.25, cdMult: 0.78, speedMult: 1.1 }
+    : diffKey === "easy"
+      ? { dmgMult: 0.75, cdMult: 1.35, speedMult: 0.88 }
+      : diffKey === "normal"
+        ? { dmgMult: 0.9, cdMult: 1.15, speedMult: 0.95 }
+        : { dmgMult: 1.0, cdMult: 1.0, speedMult: 1.0 };
+  const spd = (opp.heroClass === "ranger" ? 3.85 : opp.heroClass === "reaver" ? 3.7 : 3.5) * allyCfg.speedMult;
 
   // Priority 1: Revive downed player
   if (p?.isDowned) {
@@ -4809,11 +4854,11 @@ function updateCoopAllyBotAI(dt) {
 
   // Basic attack
   if (opp.botAttackCd <= 0 && dist <= (isRanged ? 8.5 : 2.3)) {
-    opp.botAttackCd = isRanged ? 0.55 : 0.62;
+    opp.botAttackCd = (isRanged ? 0.55 : 0.62) * allyCfg.cdMult;
     opp.anim = "attack";
     opp.animTimer = 0.24;
     const isCrit = Math.random() < 0.22;
-    const dmg = (isRanged ? 38 : 48) * (isCrit ? 1.5 : 1);
+    const dmg = (isRanged ? 38 : 48) * allyCfg.dmgMult * (isCrit ? 1.5 : 1);
     if (isRanged) {
       spawnVfxAnim(opp.x + Math.cos(ang) * 0.4, opp.y + Math.sin(ang) * 0.4, "vfx_arcane_beam", Math.max(48, dist * TILE_SIZE), 0.25, { angle: ang, anchorX: 0, anchorY: 0.5 });
     } else {
@@ -4824,11 +4869,11 @@ function updateCoopAllyBotAI(dt) {
 
   // Signature skill burst every ~3.2s
   if (opp.botSkillCd <= 0 && dist <= 7.5) {
-    opp.botSkillCd = 3.2;
+    opp.botSkillCd = 3.2 * allyCfg.cdMult;
     opp.anim = "attack";
     opp.animTimer = 0.3;
     spawnRing(boss.x, boss.y, 44, "#34d399", 0.36);
-    dealBotBossDamage(95 + Math.random() * 35, "Ally Skill", true);
+    dealBotBossDamage((95 + Math.random() * 35) * allyCfg.dmgMult, "Ally Skill", true);
   }
 }
 
@@ -4980,15 +5025,6 @@ function updateCoopRaidFrame(dt) {
           frozenTimer: Math.round((boss.frozenTimer || 0) * 100) / 100,
         });
       }
-    }
-  }
-  if (clearLocalHooks || clearOppHooks) {
-    s.hookWarsHooks = (s.hookWarsHooks || []).filter(
-      (hk) => !(clearLocalHooks && hk.owner === "local") && !(clearOppHooks && hk.owner === "opp")
-    );
-    if (clearLocalHooks) {
-      s.hookWarsInFlight = false;
-      s.hookWarsCd = 0;
     }
   }
 }
@@ -5291,6 +5327,14 @@ function handleRemoteHookAction(act) {
       sfx.block?.();
       addFloat(p.x, p.y - 0.6, "AEGIS BLOCKED!", "#4ade80");
       spawnBurst(p.x, p.y, "#4ade80", 16, 1.2);
+      broadcastPvpAction({ kind: "hook_blocked" });
+      pvpHooks.triggerHookWarsCallout?.({
+        variant: "blocked",
+        badge: "🛡 AEGIS WARD",
+        title: "HOOK BLOCKED!",
+        detail: "0 DMG · SHIELD ABSORBED HIT",
+        durationMs: 1500,
+      });
       return;
     }
     const dmg = Math.max(100, Number(act.dmg) || 500);
@@ -5309,6 +5353,32 @@ function handleRemoteHookAction(act) {
         : `HOOKED! -${dmg}`;
     addFloat(p.x, p.y - 0.5, hitLabel, act.frost ? "#67e8f9" : "#f43f5e");
     spawnBurst(p.x, p.y, act.frost ? "#67e8f9" : "#f43f5e", 16, 1.3);
+    s.shake = Math.max(s.shake || 0, act.headshot || dmg >= 1000 ? 13 : 7);
+    if (act.headshot || dmg >= 1000) {
+      pvpHooks.triggerHookWarsCallout?.({
+        variant: "hurt-oneshot",
+        badge: "☠ 1-SHOTTED!",
+        title: "1-SHOT HOOK! -1000 DMG",
+        detail: "RESPAWNING AT BASE...",
+        durationMs: 1900,
+      });
+    } else if (p.hp <= 0) {
+      pvpHooks.triggerHookWarsCallout?.({
+        variant: "hurt",
+        badge: "💀 ELIMINATED",
+        title: `HOOKED! -${dmg} DMG`,
+        detail: "RESPAWNING AT BASE...",
+        durationMs: 1700,
+      });
+    } else {
+      pvpHooks.triggerHookWarsCallout?.({
+        variant: act.frost ? "frost" : "hurt",
+        badge: act.frost ? "❄ FROZEN!" : "⚠ HOOKED!",
+        title: `HIT BY HOOK! -${dmg} DMG`,
+        detail: `${Math.ceil(p.hp)} HP LEFT · 1 HIT FROM DEATH!`,
+        durationMs: 1500,
+      });
+    }
     if (p.hp <= 0) {
       const oppSlot = s.pvpMySlot === 0 ? 1 : 0;
       const mySpawn = s.level.pvpSpawns[s.pvpMySlot];
@@ -5327,6 +5397,15 @@ function handleRemoteHookAction(act) {
       broadcastPvpAction({ kind: "hook_clear" });
       broadcastPvpAction({ kind: "hook_score", scores: [...s.hookWarsScore] });
     }
+  } else if (act.kind === "hook_blocked") {
+    sfx.block?.();
+    pvpHooks.triggerHookWarsCallout?.({
+      variant: "blocked",
+      badge: "🛡 BLOCKED!",
+      title: "AEGIS WARD BLOCKED!",
+      detail: "0 DMG · ENEMY SHIELD BROKEN",
+      durationMs: 1600,
+    });
   } else if (act.kind === "hook_clear") {
     s.hookWarsHooks = (s.hookWarsHooks || []).filter((hk) => hk.owner !== "opp");
   } else if (act.kind === "hook_score" && Array.isArray(act.scores)) {
@@ -5349,6 +5428,7 @@ function buildHookWarsStatsHtml(s, mySc, oppSc) {
     <div class="stat-pill"><span>BEST STREAK</span><strong>${bestStreak}x</strong></div>
     <div class="stat-pill"><span>RUNES SNATCHED</span><strong>${runes}</strong></div>
     <div class="stat-pill"><span>ARENA</span><strong>${s.level?.pvpMap?.name || "Hook Wars"}</strong></div>
+    ${s.isHookWarsBot ? `<div class="stat-pill"><span>AI DIFFICULTY</span><strong>${(s.pvpBotDifficulty || "hard").toUpperCase()}</strong></div>` : ""}
   `;
 }
 
@@ -5439,6 +5519,15 @@ function updateHookWarsFrame(dt) {
 
   // Bot Hook AI
   if (s.isHookWarsBot && opp.hp > 0) {
+    const hwDiff = s.pvpBotDifficulty || "hard";
+    const hwCfg = hwDiff === "nightmare"
+      ? { moveSpd: 4.1, dodgeSpd: 5.2, dodgeChance: 1.0, dashCd: 1.75, cdMin: 0.85, cdRand: 0.45, leadMult: 0.95, jitter: 0.0, hookSpd: 16.4 }
+      : hwDiff === "easy"
+        ? { moveSpd: 2.65, dodgeSpd: 3.4, dodgeChance: 0.35, dashCd: 4.5, cdMin: 2.1, cdRand: 0.9, leadMult: 0.25, jitter: 0.26, hookSpd: 13.0 }
+        : hwDiff === "normal"
+          ? { moveSpd: 3.15, dodgeSpd: 4.1, dodgeChance: 0.65, dashCd: 3.2, cdMin: 1.55, cdRand: 0.7, leadMult: 0.5, jitter: 0.14, hookSpd: 14.2 }
+          : { moveSpd: 3.55, dodgeSpd: 4.6, dodgeChance: 0.9, dashCd: 2.5, cdMin: 1.2, cdRand: 0.6, leadMult: 0.72, jitter: 0.05, hookSpd: 15.0 };
+
     opp.hurtTimer = Math.max(0, (opp.hurtTimer || 0) - dt);
     opp.animTimer = Math.max(0, (opp.animTimer || 0) - dt);
     opp.frozenTimer = Math.max(0, (opp.frozenTimer || 0) - dt);
@@ -5476,8 +5565,8 @@ function updateHookWarsFrame(dt) {
             const side = perp >= 0 ? 1 : -1;
             dodgeX = -ry * side;
             dodgeY = rx * side;
-            if (proj < 4.5 && s.hookWarsBotDashCd <= 0) {
-              s.hookWarsBotDashCd = 2.5;
+            if (proj < 4.5 && s.hookWarsBotDashCd <= 0 && Math.random() < hwCfg.dodgeChance) {
+              s.hookWarsBotDashCd = hwCfg.dashCd;
               tryMovePvpBot(opp, lvl, dodgeX * 1.45, dodgeY * 1.45);
               spawnBurst(opp.x, opp.y, "#38bdf8", 8, 0.8);
             }
@@ -5486,9 +5575,8 @@ function updateHookWarsFrame(dt) {
         }
       }
 
-      if (underThreat) {
-        const spd = 4.6;
-        tryMovePvpBot(opp, lvl, dodgeX * spd * dt, dodgeY * spd * dt);
+      if (underThreat && hwCfg.dodgeChance >= 0.5) {
+        tryMovePvpBot(opp, lvl, dodgeX * hwCfg.dodgeSpd * dt, dodgeY * hwCfg.dodgeSpd * dt);
         opp.anim = "walk";
       } else {
         if (
@@ -5511,9 +5599,8 @@ function updateHookWarsFrame(dt) {
         const gx = s.hookWarsBotGoalX - opp.x;
         const gy = s.hookWarsBotGoalY - opp.y;
         const gDist = Math.hypot(gx, gy);
-        const spd = 3.55;
         if (gDist > 0.25) {
-          tryMovePvpBot(opp, lvl, (gx / gDist) * spd * dt, (gy / gDist) * spd * dt);
+          tryMovePvpBot(opp, lvl, (gx / gDist) * hwCfg.moveSpd * dt, (gy / gDist) * hwCfg.moveSpd * dt);
           opp.anim = "walk";
         } else if (opp.animTimer <= 0) {
           opp.anim = "idle";
@@ -5525,7 +5612,7 @@ function updateHookWarsFrame(dt) {
     opp.targetX = opp.x;
     opp.targetY = opp.y;
     const rawDist = Math.hypot(p.x - opp.x, p.y - opp.y);
-    const leadT = Math.min(0.45, rawDist / 15.0) * 0.7;
+    const leadT = Math.min(0.45, rawDist / hwCfg.hookSpd) * hwCfg.leadMult;
     const aimX = p.x + (p.vx || 0) * leadT;
     const aimY = p.y + (p.vy || 0) * leadT;
     const aimAng = Math.atan2(aimY - opp.y, aimX - opp.x);
@@ -5535,7 +5622,10 @@ function updateHookWarsFrame(dt) {
     }
     s.hookWarsBotCd = Math.max(0, (s.hookWarsBotCd || 0) - dt);
     if (!botFrozen && !botHookActive && s.hookWarsBotCd <= 0) {
-      s.hookWarsBotCd = 1.25 + Math.random() * 0.6;
+      s.hookWarsBotCd = hwCfg.cdMin + Math.random() * hwCfg.cdRand;
+      const castAng = aimAng + (hwCfg.jitter > 0 ? (Math.random() - 0.5) * 2 * hwCfg.jitter : 0);
+      opp.facingLeft = Math.cos(castAng) < 0;
+      opp.aimAngle = castAng;
       opp.anim = "cast";
       opp.animTimer = 0.35;
       sfx.hookThrow?.();
@@ -5548,8 +5638,8 @@ function updateHookWarsFrame(dt) {
         startY: opp.y,
         x: opp.x,
         y: opp.y,
-        angle: aimAng,
-        speed: 15.0,
+        angle: castAng,
+        speed: hwCfg.hookSpd,
         maxDist: 16.5,
         dist: 0,
         phase: "extend",
@@ -5652,15 +5742,24 @@ function updateHookWarsFrame(dt) {
           sfx.block?.();
           addFloat(p.x, p.y - 0.6, "AEGIS BLOCKED!", "#4ade80");
           spawnBurst(p.x, p.y, "#4ade80", 16, 1.2);
+          pvpHooks.triggerHookWarsCallout?.({
+            variant: "blocked",
+            badge: "🛡 AEGIS WARD",
+            title: "HOOK BLOCKED!",
+            detail: "0 DMG · SHIELD ABSORBED HIT",
+            durationMs: 1500,
+          });
           continue;
         }
         hk.phase = "retract";
         hk.latched = true;
         const isHeadshot = hk.dist >= 9.5;
-        const dmg = isHeadshot || hk.crimson ? 1000 : hk.frost ? 650 : 500;
+        const isCrimson = Boolean(hk.crimson);
+        const dmg = isHeadshot || isCrimson ? 1000 : hk.frost ? 650 : 500;
+        const isOneShot = isHeadshot || isCrimson || dmg >= 1000;
         sfx.hookLatch?.();
         if (isHeadshot) sfx.hookHeadshot?.();
-        spawnBurst(target.x, target.y, hk.frost ? "#67e8f9" : hk.crimson ? "#fb7185" : "#f43f5e", 16, 1.3);
+        spawnBurst(target.x, target.y, hk.frost ? "#67e8f9" : isCrimson ? "#fb7185" : "#f43f5e", 16, 1.3);
         if (hk.owner === "local") {
           s.hookWarsStreak = (s.hookWarsStreak || 0) + 1;
           if (!s.hookWarsStats) s.hookWarsStats = { thrown: 0, landed: 0, longestDist: 0, bestStreak: 0, runesSnatched: 0 };
@@ -5674,9 +5773,13 @@ function updateHookWarsFrame(dt) {
               : s.hookWarsStreak >= 2
                 ? ` · ${s.hookWarsStreak}x STREAK!`
                 : "";
+          const prevOppHp = opp.hp || 1000;
+          const remOppHp = Math.max(0, prevOppHp - dmg);
+          const isKill = isOneShot || remOppHp <= 0;
+          s.shake = Math.max(s.shake || 0, isOneShot ? 13 : isKill ? 10 : 6);
           const label = isHeadshot
             ? `HEADSHOT ${distStr}! -${dmg}${streakStr}`
-            : hk.crimson
+            : isCrimson
               ? `CRIMSON HOOK ${distStr}! -${dmg}${streakStr}`
               : hk.frost
                 ? `FROST HOOK ${distStr}! -${dmg}${streakStr}`
@@ -5685,10 +5788,51 @@ function updateHookWarsFrame(dt) {
             target.x,
             target.y - 0.5,
             label,
-            hk.frost ? "#67e8f9" : isHeadshot || hk.crimson ? "#fde047" : "#fb923c"
+            hk.frost ? "#67e8f9" : isHeadshot || isCrimson ? "#fde047" : "#fb923c"
           );
+          if (isHeadshot) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "oneshot",
+              badge: "☠ 1-SHOT HEADSHOT!",
+              title: "HEADSHOT! -1000 DMG",
+              detail: `${distStr} LONG-RANGE KILL${streakStr}`,
+              durationMs: 2100,
+            });
+          } else if (isCrimson) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "crimson",
+              badge: "🩸 CRIMSON 1-SHOT!",
+              title: "1-SHOT KILL! -1000 DMG",
+              detail: `${distStr} CRIMSON RUNE KILL${streakStr}`,
+              durationMs: 2100,
+            });
+          } else if (isKill) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "kill",
+              badge: "☠ HOOK KILL!",
+              title: `ELIMINATED! -${dmg} DMG`,
+              detail: `${distStr} FINISHING HOOK${streakStr}`,
+              durationMs: 1900,
+            });
+          } else if (hk.frost) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "frost",
+              badge: "❄ FROST HOOK HIT!",
+              title: `FROZEN! -${dmg} DMG`,
+              detail: `${distStr} · ${Math.ceil(remOppHp)} HP LEFT (1 MORE HIT!)${streakStr}`,
+              durationMs: 1700,
+            });
+          } else {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "hit",
+              badge: "🎯 HOOK HIT!",
+              title: `HOOK HIT! -${dmg} DMG`,
+              detail: `${distStr} · ${Math.ceil(remOppHp)} HP LEFT (1 MORE HIT!)${streakStr}`,
+              durationMs: 1650,
+            });
+          }
           if (s.isHookWarsBot) {
-            opp.hp = Math.max(0, opp.hp - dmg);
+            opp.hp = remOppHp;
             if (hk.frost && opp.hp > 0) {
               opp.frozenTimer = Math.max(opp.frozenTimer || 0, 1.4);
               opp.chilled = Math.max(opp.chilled || 0, 2.4);
@@ -5712,11 +5856,37 @@ function updateHookWarsFrame(dt) {
               addFloat(opp.x, opp.y - 0.5, "RESPAWNED!", "#38bdf8");
             }
           } else {
-            broadcastPvpAction({ kind: "hook_hit", dmg, headshot: isHeadshot || hk.crimson, frost: Boolean(hk.frost) });
+            broadcastPvpAction({ kind: "hook_hit", dmg, headshot: isHeadshot || isCrimson, frost: Boolean(hk.frost) });
           }
         } else if (s.isHookWarsBot) {
           p.hp = Math.max(0, p.hp - dmg);
+          s.shake = Math.max(s.shake || 0, isHeadshot || dmg >= 1000 ? 13 : 7);
           addFloat(p.x, p.y - 0.5, isHeadshot ? `HEADSHOT HOOK! -${dmg}` : `HOOKED! -${dmg}`, "#ef4444");
+          if (isHeadshot || dmg >= 1000) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "hurt-oneshot",
+              badge: "☠ 1-SHOTTED!",
+              title: "1-SHOT HOOK! -1000 DMG",
+              detail: "RESPAWNING AT BASE...",
+              durationMs: 1900,
+            });
+          } else if (p.hp <= 0) {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "hurt",
+              badge: "💀 ELIMINATED",
+              title: `HOOKED! -${dmg} DMG`,
+              detail: "RESPAWNING AT BASE...",
+              durationMs: 1700,
+            });
+          } else {
+            pvpHooks.triggerHookWarsCallout?.({
+              variant: "hurt",
+              badge: "⚠ HOOKED!",
+              title: `HIT BY HOOK! -${dmg} DMG`,
+              detail: `${Math.ceil(p.hp)} HP LEFT · 1 HIT FROM DEATH!`,
+              durationMs: 1500,
+            });
+          }
           if (p.hp > 0) {
             hk.pullTarget = p;
             hk.pullMinX = rmArena.x + 1.2;

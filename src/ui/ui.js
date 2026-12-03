@@ -717,15 +717,7 @@ export function updateCooldownUI() {
   if (runeBadge && runeImg && runeTimer) {
     const buffKind = s.isHookWars ? s.hookWarsBuff : null;
     const buffRem = s.hookWarsBuffTimer || 0;
-    const HOOK_RUNE_BADGE_META = {
-      haste: { src: "assets/generated/hook_runes/rune_haste.png", color: "#38bdf8" },
-      long: { src: "assets/generated/hook_runes/rune_long.png", color: "#a855f7" },
-      crimson: { src: "assets/generated/hook_runes/rune_crimson.png", color: "#f43f5e" },
-      double: { src: "assets/generated/hook_runes/rune_double.png", color: "#facc15" },
-      frost: { src: "assets/generated/hook_runes/rune_frost.png", color: "#67e8f9" },
-      aegis: { src: "assets/generated/hook_runes/rune_aegis.png", color: "#4ade80" },
-    };
-    const meta = buffKind && buffRem > 0 ? HOOK_RUNE_BADGE_META[buffKind] : null;
+    const meta = buffKind && buffRem > 0 ? HOOK_RUNE_UI_META[buffKind] : null;
     if (meta) {
       runeBadge.hidden = false;
       runeBadge.style.setProperty("--rune-color", meta.color);
@@ -1317,12 +1309,80 @@ export function updateUI() {
   renderShortcuts();
 }
 
+const HOOK_RUNE_UI_META = {
+  haste: { src: "assets/generated/hook_runes/rune_haste.png", color: "#38bdf8", short: "HASTE" },
+  long: { src: "assets/generated/hook_runes/rune_long.png", color: "#a855f7", short: "LONG" },
+  crimson: { src: "assets/generated/hook_runes/rune_crimson.png", color: "#f43f5e", short: "CRIMSON" },
+  double: { src: "assets/generated/hook_runes/rune_double.png", color: "#facc15", short: "TWIN" },
+  frost: { src: "assets/generated/hook_runes/rune_frost.png", color: "#67e8f9", short: "FROST" },
+  aegis: { src: "assets/generated/hook_runes/rune_aegis.png", color: "#4ade80", short: "AEGIS" },
+};
+let hwCalloutTimer = null;
+let hwFlashTimer = null;
+
+export function clearHookWarsCallout() {
+  if (hwCalloutTimer) {
+    clearTimeout(hwCalloutTimer);
+    hwCalloutTimer = null;
+  }
+  if (hwFlashTimer) {
+    clearTimeout(hwFlashTimer);
+    hwFlashTimer = null;
+  }
+  const banner = document.getElementById("hw-hit-banner");
+  const flash = document.getElementById("hw-screen-flash");
+  if (banner) banner.hidden = true;
+  if (flash) flash.hidden = true;
+}
+
+export function triggerHookWarsCallout({ variant = "hit", badge = "", title = "", detail = "", durationMs = 1750 } = {}) {
+  const banner = document.getElementById("hw-hit-banner");
+  const badgeEl = document.getElementById("hw-hit-badge");
+  const titleEl = document.getElementById("hw-hit-title");
+  const detailEl = document.getElementById("hw-hit-detail");
+  const flash = document.getElementById("hw-screen-flash");
+
+  if (banner && titleEl) {
+    if (hwCalloutTimer) clearTimeout(hwCalloutTimer);
+    if (badgeEl) {
+      badgeEl.textContent = badge;
+      badgeEl.hidden = !badge;
+    }
+    titleEl.textContent = title;
+    if (detailEl) {
+      detailEl.textContent = detail;
+      detailEl.hidden = !detail;
+    }
+    banner.hidden = true;
+    banner.className = `hw-hit-banner v-${variant}`;
+    void banner.offsetWidth;
+    banner.hidden = false;
+    hwCalloutTimer = setTimeout(() => {
+      banner.hidden = true;
+      hwCalloutTimer = null;
+    }, Math.max(400, durationMs));
+  }
+
+  if (flash) {
+    if (hwFlashTimer) clearTimeout(hwFlashTimer);
+    flash.hidden = true;
+    flash.className = `hw-screen-flash v-${variant}`;
+    void flash.offsetWidth;
+    flash.hidden = false;
+    hwFlashTimer = setTimeout(() => {
+      flash.hidden = true;
+      hwFlashTimer = null;
+    }, 460);
+  }
+}
+
 export function updateRoomAndBossHUD() {
   const s = runtime.state;
   if (!s) return;
 
   const sfHud = document.getElementById("pvp-sf-hud");
   const coopHud = document.getElementById("coop-raid-hud");
+  const hwHud = document.getElementById("hookwars-hud");
   if (s.isPvp) {
     document.body.classList.add("pvp-active");
     const opp = s.pvpOpponent;
@@ -1342,6 +1402,7 @@ export function updateRoomAndBossHUD() {
 
     if (s.isCoopRaid && coopHud) {
       if (sfHud) sfHud.hidden = true;
+      if (hwHud) hwHud.hidden = true;
       coopHud.hidden = false;
       const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
       const oppCls = HERO_CLASSES[opp?.heroClass === "paladin" ? "gilded" : opp?.heroClass] || HERO_CLASSES.gilded;
@@ -1394,7 +1455,185 @@ export function updateRoomAndBossHUD() {
       return;
     }
 
+    if (s.isHookWars && hwHud) {
+      if (sfHud) sfHud.hidden = true;
+      if (coopHud) coopHud.hidden = true;
+      hwHud.hidden = false;
+      const sbBar = document.getElementById("pvp-sandbox-bar");
+      if (sbBar) sbBar.hidden = true;
+
+      const mySide = {
+        isLocal: true,
+        name: p.name || "Player 1",
+        tag: "YOU",
+        hp: Math.max(0, Math.ceil(p.hp)),
+        maxHp: 1000,
+        frozen: (p.frozenTimer || 0) > 0,
+        streak: s.hookWarsStreak || 0,
+        buff: (s.hookWarsBuffTimer || 0) > 0 ? s.hookWarsBuff : null,
+        buffTimer: s.hookWarsBuffTimer || 0,
+      };
+      const oppSide = {
+        isLocal: false,
+        name: opp?.name || (s.isHookWarsBot ? "Hook Bot" : "Rival"),
+        tag: s.isHookWarsBot ? "BOT" : "RIVAL",
+        hp: Math.max(0, Math.ceil(opp?.hp ?? 1000)),
+        maxHp: 1000,
+        frozen: (opp?.frozenTimer || 0) > 0,
+        streak: 0,
+        buff: null,
+        buffTimer: 0,
+      };
+      const slot0Data = s.pvpMySlot === 1 ? oppSide : mySide;
+      const slot1Data = s.pvpMySlot === 1 ? mySide : oppSide;
+
+      const applyHwSide = (prefix, d) => {
+        const sideEl = document.getElementById(`hw-${prefix}-side`);
+        const nameEl = document.getElementById(`hw-${prefix}-name`);
+        const tagEl = document.getElementById(`hw-${prefix}-tag`);
+        const streakEl = document.getElementById(`hw-${prefix}-streak`);
+        const fillEl = document.getElementById(`hw-${prefix}-hp-fill`);
+        const textEl = document.getElementById(`hw-${prefix}-hp-text`);
+        const hitStateEl = document.getElementById(`hw-${prefix}-hit-state`);
+        const hookPill = document.getElementById(`hw-${prefix}-hook-cd`);
+        const dashPill = document.getElementById(`hw-${prefix}-dash-cd`);
+        const accPill = document.getElementById(`hw-${prefix}-acc`);
+        const buffPill = document.getElementById(`hw-${prefix}-buff`);
+        const buffImg = document.getElementById(`hw-${prefix}-buff-img`);
+        const buffTxt = document.getElementById(`hw-${prefix}-buff-text`);
+
+        if (sideEl) sideEl.classList.toggle("has-aegis", Boolean(d.isLocal && d.buff === "aegis"));
+        if (nameEl) nameEl.textContent = d.name;
+        if (tagEl) tagEl.textContent = d.tag;
+        if (streakEl) {
+          streakEl.hidden = !d.isLocal || d.streak < 2;
+          if (!streakEl.hidden) streakEl.textContent = `🔥 ${d.streak}x`;
+        }
+        const pct = Math.max(0, Math.min(100, (d.hp / d.maxHp) * 100));
+        const isOneHit = d.hp > 0 && d.hp <= 500;
+        if (fillEl) {
+          fillEl.style.width = `${pct}%`;
+          fillEl.classList.toggle("one-hit", isOneHit);
+          fillEl.classList.toggle("frozen", d.frozen);
+        }
+        if (textEl) textEl.textContent = `${d.hp} / ${d.maxHp}`;
+        if (hitStateEl) {
+          hitStateEl.textContent = isOneHit ? "1-HIT!" : "2 HITS";
+          hitStateEl.classList.toggle("is-onehit", isOneHit);
+        }
+
+        if (d.isLocal) {
+          if (hookPill) {
+            hookPill.hidden = false;
+            const inFlight = Boolean(s.hookWarsInFlight);
+            const hCd = s.hookWarsCd || 0;
+            hookPill.className = `hw-pill ${inFlight || hCd > 0 ? "on-cd" : "ready"}`;
+            hookPill.textContent = inFlight ? "HOOK FLYING" : hCd > 0 ? `HOOK ${hCd.toFixed(1)}s` : "HOOK READY";
+          }
+          if (dashPill) {
+            dashPill.hidden = false;
+            const dCd = p.dashCd || 0;
+            const locked = Boolean(s.hookWarsInFlight);
+            dashPill.className = `hw-pill ${locked || dCd > 0 ? "on-cd" : "ready"}`;
+            dashPill.textContent = locked ? "DASH LOCKED" : dCd > 0 ? `DASH ${dCd.toFixed(1)}s` : "DASH READY";
+          }
+          if (accPill) {
+            const st = s.hookWarsStats || {};
+            const thrown = st.thrown || 0;
+            const landed = st.landed || 0;
+            const acc = thrown > 0 ? Math.round((landed / thrown) * 100) : 0;
+            accPill.hidden = false;
+            accPill.textContent = `${acc}% ACC`;
+          }
+          if (buffPill && buffImg && buffTxt) {
+            const meta = d.buff ? HOOK_RUNE_UI_META[d.buff] : null;
+            if (meta) {
+              buffPill.hidden = false;
+              buffPill.style.setProperty("--hw-buff-color", meta.color);
+              if (buffPill.dataset.kind !== d.buff) {
+                buffPill.dataset.kind = d.buff;
+                buffImg.src = meta.src;
+              }
+              buffTxt.textContent = `${meta.short} ${Math.ceil(d.buffTimer)}s`;
+            } else {
+              buffPill.hidden = true;
+              delete buffPill.dataset.kind;
+            }
+          }
+        } else {
+          if (hookPill) {
+            hookPill.hidden = false;
+            const oppHooking = (s.hookWarsHooks || []).some((hk) => hk.owner === "opp");
+            hookPill.className = `hw-pill ${d.frozen ? "frozen" : oppHooking ? "on-cd" : "ready"}`;
+            hookPill.textContent = d.frozen ? "FROZEN" : oppHooking ? "HOOKING" : "READY";
+          }
+          if (dashPill) dashPill.hidden = true;
+          if (accPill) accPill.hidden = true;
+          if (buffPill) buffPill.hidden = true;
+        }
+      };
+
+      applyHwSide("p1", slot0Data);
+      applyHwSide("p2", slot1Data);
+
+      const arenaEl = document.getElementById("hw-arena-name");
+      if (arenaEl) arenaEl.textContent = (s.level?.hookMapCfg?.name || "Emerald River Gorge").toUpperCase();
+
+      const sc0 = s.hookWarsScore?.[0] || 0;
+      const sc1 = s.hookWarsScore?.[1] || 0;
+      const updateScoreEl = (id, val) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = Number(el.dataset.prevScore ?? -1);
+        el.textContent = String(val);
+        if (prev >= 0 && val > prev) {
+          el.classList.remove("score-pop");
+          void el.offsetWidth;
+          el.classList.add("score-pop");
+        }
+        el.dataset.prevScore = String(val);
+      };
+      updateScoreEl("hw-score-0", sc0);
+      updateScoreEl("hw-score-1", sc1);
+
+      const hwTimerEl = document.getElementById("hw-timer");
+      const remSec = Math.max(0, Math.ceil(s.pvpRoundTimer ?? 120));
+      if (hwTimerEl) {
+        const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+        const ss = String(remSec % 60).padStart(2, "0");
+        hwTimerEl.textContent = `${mm}:${ss}`;
+        hwTimerEl.classList.toggle("low", remSec <= 15);
+      }
+
+      const riverRuneEl = document.getElementById("hw-river-rune");
+      const riverImg = document.getElementById("hw-river-rune-img");
+      const riverText = document.getElementById("hw-river-rune-text");
+      if (riverRuneEl && riverImg && riverText) {
+        const activeRune = s.hookWarsRune;
+        const runeMeta = activeRune ? HOOK_RUNE_UI_META[activeRune.kind] : null;
+        if (activeRune && runeMeta) {
+          riverRuneEl.classList.add("is-live");
+          riverRuneEl.style.setProperty("--hw-rune-color", activeRune.color || runeMeta.color);
+          if (riverRuneEl.dataset.kind !== activeRune.kind) {
+            riverRuneEl.dataset.kind = activeRune.kind;
+            riverImg.src = runeMeta.src;
+          }
+          riverImg.hidden = false;
+          riverText.textContent = `IN RIVER: ${runeMeta.short}`;
+        } else {
+          riverRuneEl.classList.remove("is-live");
+          delete riverRuneEl.dataset.kind;
+          riverImg.hidden = true;
+          riverText.textContent = `NEXT RUNE ${Math.max(1, Math.ceil(s.hookWarsRuneTimer || 0))}s`;
+        }
+      }
+
+      bgm.play("boss");
+      return;
+    }
+
     if (coopHud) coopHud.hidden = true;
+    if (hwHud) hwHud.hidden = true;
     if (sfHud) {
       sfHud.hidden = false;
       const myCls = HERO_CLASSES[p.heroClass === "paladin" ? "gilded" : p.heroClass] || HERO_CLASSES.gilded;
@@ -1577,6 +1816,8 @@ export function updateRoomAndBossHUD() {
   document.body.classList.remove("pvp-active");
   if (sfHud) sfHud.hidden = true;
   if (coopHud) coopHud.hidden = true;
+  if (hwHud) hwHud.hidden = true;
+  clearHookWarsCallout();
   const sbBarRestore = document.getElementById("pvp-sandbox-bar");
   if (sbBarRestore) sbBarRestore.hidden = true;
   const badgeRestore = document.getElementById("room-enemy-badge");
@@ -1814,3 +2055,5 @@ pvpHooks.updateUI = updateUI;
 pvpHooks.updateRoomAndBossHUD = updateRoomAndBossHUD;
 pvpHooks.hideMainMenu = hideMainMenu;
 pvpHooks.showMainMenu = showMainMenu;
+pvpHooks.triggerHookWarsCallout = triggerHookWarsCallout;
+pvpHooks.clearHookWarsCallout = clearHookWarsCallout;

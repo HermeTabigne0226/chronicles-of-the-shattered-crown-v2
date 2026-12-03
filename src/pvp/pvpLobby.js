@@ -890,6 +890,8 @@ export function openPvpDialog(initialView = null, opts = {}) {
       const ctaLabelEl = document.getElementById("pvp-footer-cta-label");
       const sandboxBtn = document.getElementById("btn-pvp-start-sandbox");
       if (sandboxBtn) sandboxBtn.hidden = !isSoloView;
+      const footerBotDiffWrap = document.getElementById("pvp-footer-bot-diff-wrap");
+      if (footerBotDiffWrap) footerBotDiffWrap.hidden = hubMode !== "hookwars" && hubMode !== "coop";
       const coopBotBtn = document.getElementById("btn-pvp-start-coop-bot");
       if (coopBotBtn) coopBotBtn.hidden = hubMode !== "coop";
       const hookBotBtn = document.getElementById("btn-pvp-start-hook-bot");
@@ -1412,7 +1414,8 @@ export function openPvpDialog(initialView = null, opts = {}) {
       startSoloHookWarsMatch({
         heroName: fighterName,
         hookTimeLimitMin: Number(hookTimeSelect?.value) || 2,
-        hookMapId: "random",
+        hookMapId: hookMapSelect?.value || "random",
+        difficulty: document.getElementById("pvp-footer-bot-difficulty")?.value || "hard",
       });
     };
   }
@@ -1430,6 +1433,7 @@ export function openPvpDialog(initialView = null, opts = {}) {
         heroClass: pvpHeroClass,
         loadout: pvpLoadout,
         coopBossId: coopBossSelect?.value || "gauntlet",
+        difficulty: document.getElementById("pvp-footer-bot-difficulty")?.value || "hard",
       });
     };
   }

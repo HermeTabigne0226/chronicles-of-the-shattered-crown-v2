@@ -1,6 +1,6 @@
 import type { PatchNoteEntry } from "./types.ts";
 
-export const GAME_VERSION = "v.1.5.0.4";
+export const GAME_VERSION = "v.1.5.0.5";
 
 export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
   {
@@ -75,6 +75,16 @@ export const HERO_PATCH_NOTES: PatchNoteEntry[] = [
 ];
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: "v.1.5.0.5",
+    title: "Hook Wars HUD Redesign, 1-Shot Callouts, Freeze Fix & AI Difficulty",
+    notes: [
+      "Dedicated Hook Wars HUD: Redesigned the arena HUD with 2-hit segmented HP bars (2 HITS / 1-HIT!), a live center kill scoreboard, arena name, river rune spawn/live ticker, and Hook/Dash cooldown, accuracy, streak, and active rune pills.",
+      "Hit & 1-Shot Callout Indicators: Added high-contrast callout banners, screen-edge flashes, and camera shake to distinguish 1-Shot Headshots, Crimson 1-Shots, Finishing Kills, Frost Hits, Normal 2-Hit Hooks, Aegis Blocks, and incoming hits.",
+      "All-Maps Freeze Fix: Fixed a frame-loop ReferenceError that caused PvP, Co-op Boss Raid, and Hook Wars arenas (including Molten Foundry & Abyssal Void Rift) to freeze.",
+      "4-Tier AI Bot Difficulty: Added Easy, Normal, Hard, and Nightmare difficulty selection across Solo 1v1 PvP, Solo Hook Wars vs AI Butcher, and Solo Co-op Raid + AI Ally, with Instant Rematch support.",
+    ],
+  },
   {
     version: "v.1.5.0.4",
     title: "Hook Wars Drag-to-Cancel, Rune Badge, Random Arena & Flowing Runes",
