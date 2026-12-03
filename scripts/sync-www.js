@@ -163,10 +163,18 @@ function copyRecursive(src, dest) {
   }
 }
 
-if (fs.existsSync(WWW)) {
-  fs.rmSync(WWW, { recursive: true, force: true });
+const hasRootAssets = fs.existsSync(path.join(ROOT, "assets"));
+
+if (hasRootAssets) {
+  if (fs.existsSync(WWW)) {
+    fs.rmSync(WWW, { recursive: true, force: true });
+  }
+  fs.mkdirSync(WWW, { recursive: true });
+} else {
+  // CI / clean checkout: root assets/ is gitignored, so preserve committed www/assets/
+  fs.mkdirSync(WWW, { recursive: true });
+  console.log("Root assets/ not found — preserving committed www/assets/ while updating Vite bundle.");
 }
-fs.mkdirSync(WWW, { recursive: true });
 
 if (fs.existsSync(path.join(DIST, "index.html"))) {
   copyRecursive(DIST, WWW);
@@ -175,6 +183,7 @@ if (fs.existsSync(path.join(DIST, "index.html"))) {
 }
 
 for (const rel of ITEMS_TO_COPY) {
+  if (!hasRootAssets && rel.startsWith("assets/")) continue;
   const srcPath = path.join(ROOT, rel);
   const destPath = path.join(WWW, rel);
   if (fs.existsSync(srcPath)) {
